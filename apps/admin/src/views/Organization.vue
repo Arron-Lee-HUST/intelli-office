@@ -9,13 +9,15 @@ const calendarForm=ref({date:"",dayType:"HOLIDAY",note:""});
 const deptForm=ref({name:"",parentId:"",managerEmployeeId:""});
 const form=ref({employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""});
 const policy=ref<any>({minAccuracyMeters:100,geofenceEnabled:false,geofenceLatitude:null,geofenceLongitude:null,geofenceRadiusMeters:null,earlyCheckInMinutes:30,breakDeductionMinutes:0,roundingUnitMinutes:1,workdayMultiplier:1,restDayMultiplier:1.5,holidayMultiplier:2,compTimeValidityDays:null});
+const leavePolicy=ref<any>({morningStartMinute:540,morningEndMinute:720,afternoonStartMinute:780,afternoonEndMinute:1080});
 async function refresh(){
   try{
-    const [d,e,p,r,a,c]=await Promise.all([
+    const [d,e,p,r,a,c,lp]=await Promise.all([
       api.get("/organization/departments"),api.get("/organization/employees"),
-      api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs"),api.get("/organization/calendar")
+      api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs"),api.get("/organization/calendar"),
+      api.get("/organization/leave-policy")
     ]);
-    departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;calendarDays.value=c.data;
+    departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;calendarDays.value=c.data;leavePolicy.value=lp.data;
   }catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}
 }
 function setValidityDays(value:number|undefined){policy.value.compTimeValidityDays=!value?null:value;}
@@ -40,6 +42,20 @@ async function savePolicy(){
     policy.value=result.data;
     error.value="考勤规则已保存";
   }catch(e:any){error.value=e?.response?.data?.message||"规则保存失败";}
+  finally{saving.value=false;}
+}
+async function saveLeavePolicy(){
+  saving.value=true;error.value="";
+  try{
+    const payload={
+      morningStartMinute:Number(leavePolicy.value.morningStartMinute),
+      morningEndMinute:Number(leavePolicy.value.morningEndMinute),
+      afternoonStartMinute:Number(leavePolicy.value.afternoonStartMinute),
+      afternoonEndMinute:Number(leavePolicy.value.afternoonEndMinute)
+    };
+    leavePolicy.value=(await api.put("/organization/leave-policy",payload)).data;
+    error.value="请假工作时段已保存";
+  }catch(e:any){error.value=e?.response?.data?.message||"请假工作时段保存失败";}
   finally{saving.value=false;}
 }
 async function createEmployee(){saving.value=true;error.value="";try{await api.post("/organization/employees",form.value);dialog.value=false;form.value={employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"创建失败";}finally{saving.value=false;}}
@@ -108,6 +124,20 @@ onMounted(refresh);
   </el-form>
   <template #footer><el-button @click="calendarDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="saveCalendarDay">保存日期</el-button></template>
 </el-dialog>
+<div class="panel" style="margin-top:18px">
+  <div class="page-head" style="margin-bottom:12px"><div><div class="panel-title" style="margin-bottom:4px">请假工作时段规则</div><div class="muted">请假时长只统计工作日历中的工作日，并与以下时段求交集；周末和节假日不计</div></div><el-button type="primary" :loading="saving" @click="saveLeavePolicy">保存请假规则</el-button></div>
+  <div class="grid-2">
+    <el-form label-position="top">
+      <el-form-item label="上午开始（分钟，09:00 = 540）"><el-input-number v-model="leavePolicy.morningStartMinute" :min="0" :max="1439"/></el-form-item>
+      <el-form-item label="上午结束（分钟，12:00 = 720）"><el-input-number v-model="leavePolicy.morningEndMinute" :min="0" :max="1439"/></el-form-item>
+    </el-form>
+    <el-form label-position="top">
+      <el-form-item label="下午开始（分钟，13:00 = 780）"><el-input-number v-model="leavePolicy.afternoonStartMinute" :min="0" :max="1439"/></el-form-item>
+      <el-form-item label="下午结束（分钟，18:00 = 1080）"><el-input-number v-model="leavePolicy.afternoonEndMinute" :min="0" :max="1439"/></el-form-item>
+    </el-form>
+  </div>
+  <p class="muted">时段必须满足：上午开始 &lt; 上午结束 ≤ 下午开始 &lt; 下午结束。当前按组织时区计算，暂不支持个人轮班表和跨夜班。</p>
+</div>
 <div class="panel" style="margin-top:18px">
   <div class="page-head" style="margin-bottom:12px"><div><div class="panel-title" style="margin-bottom:4px">加班考勤与额度规则</div><div class="muted">由 HR 配置；倍率和额度有效期应与企业制度保持一致</div></div><el-button type="primary" :loading="saving" @click="savePolicy">保存规则</el-button></div>
   <div class="grid-2">

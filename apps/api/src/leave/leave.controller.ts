@@ -5,12 +5,14 @@ import { CurrentEmployee } from "../common/current-employee.decorator";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { LeaveService } from "./leave.service";
 class CreateLeaveDto { @IsEnum(LeaveType) leaveType!:LeaveType; @IsDateString() startAt!:string; @IsDateString() endAt!:string; @IsString() @MinLength(2) reason!:string; }
+class PreviewLeaveDto { @IsDateString() startAt!:string; @IsDateString() endAt!:string; }
 class DecideDto { @IsIn(["APPROVE","REJECT"]) decision!:"APPROVE"|"REJECT"; @IsString() comment!:string; }
 class AnnualBalanceDto { @IsInt() @Min(2000) @Max(2200) year!:number; @IsInt() @Min(0) @Max(1000000) totalMinutes!:number; @IsOptional() @IsString() note?:string; }
 @UseGuards(JwtAuthGuard)
 @Controller("leave")
 export class LeaveController {
   constructor(private service:LeaveService) {}
+  @Post("preview") preview(@CurrentEmployee("id") id:string,@Body() body:PreviewLeaveDto) { return this.service.preview(id,body); }
   @Post() create(@CurrentEmployee("id") id:string,@Body() body:CreateLeaveDto) { return this.service.create(id,body); }
   @Get() managed(@CurrentEmployee() user:{id:string;organizationId:string}) { return this.service.listManaged(user.id,user.organizationId); }
   @Get("mine") mine(@CurrentEmployee("id") id:string) { return this.service.listMine(id); }

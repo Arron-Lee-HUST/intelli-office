@@ -14,6 +14,24 @@ function validYear(value: number): boolean {
 export class LeaveService {
   constructor(private prisma: PrismaService, private engine: ApprovalEngineService) {}
 
+  async preview(employeeId: string, body: { startAt: string; endAt: string }) {
+    const startAt = new Date(body.startAt), endAt = new Date(body.endAt);
+    if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) || endAt <= startAt) throw new BadRequestException("请假时间范围无效");
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { organizationId: true } });
+    if (!employee) throw new NotFoundException("员工不存在");
+    const organization = await this.prisma.organization.findUnique({ where: { id: employee.organizationId }, select: { id: true, timeZone: true, leavePolicy: true } });
+    if (!organization) throw new NotFoundException("所属组织不存在");
+    const from = new Date(startAt.getTime() - 2 * 86400000), to = new Date(endAt.getTime() + 2 * 86400000);
+    from.setUTCHours(0, 0, 0, 0); to.setUTCHours(0, 0, 0, 0);
+    const calendarDays = await this.prisma.workCalendarDay.findMany({ where: { organizationId: organization.id, date: { gte: from, lte: to } }, select: { date: true, dayType: true } });
+    const calendarOverrides = new Map(calendarDays.map(item => [item.date.toISOString().slice(0, 10), item.dayType]));
+    try {
+      return calculateLeaveMinutes({ startAt, endAt, timeZone: organization.timeZone, schedule: organization.leavePolicy || DEFAULT_LEAVE_SCHEDULE, calendarOverrides });
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : "请假时长计算失败");
+    }
+  }
+
   async create(employeeId: string, body: { leaveType: "ANNUAL"|"SICK"|"PERSONAL"|"COMP_TIME"; startAt: string; endAt: string; reason: string }) {
     const startAt = new Date(body.startAt);
     const endAt = new Date(body.endAt);

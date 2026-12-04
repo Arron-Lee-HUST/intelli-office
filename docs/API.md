@@ -26,6 +26,9 @@
 | PATCH | /organization/employees/:id/roles | HR/管理员配置员工角色 |
 | GET | /organization/audit-logs | HR/管理员查看当前组织审计日志 |
 | GET/PUT | /organization/overtime-policy | 查看/更新组织考勤规则（HR/管理员可更新） |
+| GET | /organization/calendar | 查询当前组织工作日历 |
+| PUT | /organization/calendar | HR/管理员添加或更新特殊日期类别 |
+| DELETE | /organization/calendar/:date | HR/管理员删除某天日历设置 |
 | POST | /organization/departments, /employees | HR 新建部门和员工 |
 | PATCH | /organization/employees/:id/status | HR 启停员工 |
 
@@ -40,7 +43,10 @@
 - 审批人缺失时回退 HR/管理员；仍未找到有效审批人则申请提交失败。
 - 转交必须填写原因，只允许转给同组织在职员工，不允许转给申请人。
 
-## 考勤规则
-HR 可维护定位精度阈值、圆形办公围栏、提前签到分钟、固定休息扣除分钟、取整单位、三类加班倍率和额度有效期。围栏坐标使用与移动端定位相同的 GCJ-02 坐标系。倍率只影响调休入账分钟，不等同于工资/法定加班费核算。
+## 考勤规则和工作日历
+
+HR 可维护定位精度阈值、圆形办公围栏、提前签到分钟、固定休息扣除分钟、取整单位、三类加班倍率和调休额度有效期。工作日历可按日期配置 WORKDAY（补班）、REST_DAY（休息日）、HOLIDAY（法定节假日）。员工提交加班时由服务端按组织时区判定日期类别：先查日历覆盖，未配置则周末默认为 REST_DAY、周一至周五默认为 WORKDAY。客户端不能传入日期类别。V1 一笔加班申请不得跨组织本地自然日，跨日加班应拆分申请。
+
+围栏坐标使用与移动端定位相同的 GCJ-02 坐标系。倍率只影响调休入账分钟，不等同于工资/法定加班费核算。
 
 员工管理、团队查询和照片查看根据组织、角色、直属主管及部门负责人范围限制。完整菜单级 RBAC、消息推送和生产对象存储仍需补充后再全面上线。

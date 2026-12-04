@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { EmployeeStatus } from "@prisma/client";
+import { EmployeeStatus, OvertimeDayType } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
 type AttendancePolicyInput = {
@@ -26,6 +26,33 @@ export class OrganizationService {
   async listEmployees(actorId:string,orgId:string) {
     await this.assertHr(actorId,orgId);
     return this.prisma.employee.findMany({where:{organizationId:orgId},select:{id:true,organizationId:true,departmentId:true,managerId:true,employeeNo:true,name:true,email:true,phone:true,status:true,createdAt:true,updatedAt:true,department:true,manager:{select:{id:true,name:true,employeeNo:true}},roles:{include:{role:true}}},orderBy:{employeeNo:"asc"}});
+  }
+  async listCalendarDays(orgId:string) {
+    return this.prisma.workCalendarDay.findMany({where:{organizationId:orgId},orderBy:{date:"asc"},take:1000});
+  }
+  async upsertCalendarDay(actorId:string,orgId:string,body:{date:string;dayType:OvertimeDayType;note?:string}) {
+    await this.assertHr(actorId,orgId);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(body.date)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
+    const date=new Date(body.date+"T00:00:00.000Z");
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.date) throw new BadRequestException("工作日历日期无效");
+    const record=await this.prisma.workCalendarDay.upsert({
+      where:{organizationId_date:{organizationId:orgId,date}},
+      create:{organizationId:orgId,date,dayType:body.dayType,note:body.note?.trim()||null},
+      update:{dayType:body.dayType,note:body.note?.trim()||null}
+    });
+    await this.prisma.auditLog.create({data:{actorId,action:"WORK_CALENDAR_UPDATED",entityType:"WorkCalendarDay",entityId:record.id,detail:{date:body.date,dayType:body.dayType,note:body.note}}});
+    return record;
+  }
+  async deleteCalendarDay(actorId:string,orgId:string,dateValue:string) {
+    await this.assertHr(actorId,orgId);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
+    const date=new Date(dateValue+"T00:00:00.000Z");
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==dateValue) throw new BadRequestException("工作日历日期无效");
+    const record=await this.prisma.workCalendarDay.findUnique({where:{organizationId_date:{organizationId:orgId,date}}});
+    if(!record) throw new NotFoundException("日历记录不存在");
+    await this.prisma.workCalendarDay.delete({where:{id:record.id}});
+    await this.prisma.auditLog.create({data:{actorId,action:"WORK_CALENDAR_DELETED",entityType:"WorkCalendarDay",entityId:record.id,detail:{date:dateValue}}});
+    return {success:true};
   }
   async getAttendancePolicy(orgId:string) {
     return (await this.prisma.attendancePolicy.findUnique({where:{organizationId:orgId}})) || DEFAULT_OVERTIME_POLICY;

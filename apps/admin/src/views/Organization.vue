@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import {onMounted,ref} from "vue";
 import {api} from "../api";
-const departments=ref<any[]>([]),employees=ref<any[]>([]),dialog=ref(false),deptDialog=ref(false),saving=ref(false),error=ref("");
+const departments=ref<any[]>([]),employees=ref<any[]>([]),roles=ref<any[]>([]),auditLogs=ref<any[]>([]);
+const dialog=ref(false),deptDialog=ref(false),roleDialog=ref(false),roleCreateDialog=ref(false),saving=ref(false),error=ref("");
+const selectedEmployee=ref<any>(null),selectedRoleIds=ref<string[]>([]);
+const roleForm=ref({name:"",description:""});
 const deptForm=ref({name:"",parentId:"",managerEmployeeId:""});
 const form=ref({employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""});
 const policy=ref<any>({minAccuracyMeters:100,geofenceEnabled:false,geofenceLatitude:null,geofenceLongitude:null,geofenceRadiusMeters:null,earlyCheckInMinutes:30,breakDeductionMinutes:0,roundingUnitMinutes:1,workdayMultiplier:1,restDayMultiplier:1.5,holidayMultiplier:2,compTimeValidityDays:null});
 async function refresh(){
   try{
-    const [d,e,p]=await Promise.all([api.get("/organization/departments"),api.get("/organization/employees"),api.get("/organization/overtime-policy")]);
-    departments.value=d.data;employees.value=e.data;policy.value=p.data;
+    const [d,e,p,r,a]=await Promise.all([
+      api.get("/organization/departments"),api.get("/organization/employees"),
+      api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs")
+    ]);
+    departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;
   }catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}
 }
 async function savePolicy(){
@@ -24,21 +30,49 @@ async function savePolicy(){
 async function createEmployee(){saving.value=true;error.value="";try{await api.post("/organization/employees",form.value);dialog.value=false;form.value={employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"创建失败";}finally{saving.value=false;}}
 async function createDepartment(){try{await api.post("/organization/departments",{name:deptForm.value.name,parentId:deptForm.value.parentId||undefined,managerEmployeeId:deptForm.value.managerEmployeeId||undefined});deptDialog.value=false;deptForm.value={name:"",parentId:"",managerEmployeeId:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"新增部门失败";}}
 async function changeStatus(row:any){try{await api.patch("/organization/employees/"+row.id+"/status",{status:row.status==="ACTIVE"?"DISABLED":"ACTIVE"});await refresh();}catch(e:any){error.value=e?.response?.data?.message||"操作失败";}}
+function openRoles(row:any){selectedEmployee.value=row;selectedRoleIds.value=(row.roles||[]).map((item:any)=>item.roleId);roleDialog.value=true;}
+async function saveRoles(){if(!selectedEmployee.value)return;saving.value=true;try{await api.patch("/organization/employees/"+selectedEmployee.value.id+"/roles",{roleIds:selectedRoleIds.value});roleDialog.value=false;await refresh();}catch(e:any){error.value=e?.response?.data?.message||"角色保存失败";}finally{saving.value=false;}}
+async function createRole(){saving.value=true;try{await api.post("/organization/roles",roleForm.value);roleCreateDialog.value=false;roleForm.value={name:"",description:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"创建角色失败";}finally{saving.value=false;}}
 onMounted(refresh);
 </script>
 <template>
-<div class="page-head"><div><h1>组织与人员</h1><div class="muted">组织、部门负责人、员工和考勤规则</div></div><div><el-button @click="deptDialog=true">新增部门</el-button><el-button type="primary" @click="dialog=true">新增员工</el-button></div></div>
+<div class="page-head"><div><h1>组织与人员</h1><div class="muted">组织、部门负责人、员工、角色权限和考勤规则</div></div><div><el-button @click="roleCreateDialog=true">新增角色</el-button><el-button @click="deptDialog=true">新增部门</el-button><el-button type="primary" @click="dialog=true">新增员工</el-button></div></div>
 <p class="muted">{{error}}</p>
 <div class="grid-2">
   <div class="panel"><div class="panel-title">部门列表</div>
     <div v-for="d in departments" :key="d.id" style="padding:12px 0;border-bottom:1px solid #edf0f5"><strong>{{d.name}}</strong><div class="muted">负责人：{{employees.find(e=>e.id===d.managerEmployeeId)?.name||"未设置"}}</div><div class="muted">部门 ID：{{d.id}}</div></div>
     <div v-if="!departments.length" class="empty">暂无部门</div>
   </div>
-  <div class="panel"><div class="panel-title">员工档案</div><table class="simple-table"><thead><tr><th>工号</th><th>姓名</th><th>部门</th><th>直属主管</th><th>状态</th><th>操作</th></tr></thead><tbody>
-    <tr v-for="e in employees" :key="e.id"><td>{{e.employeeNo}}</td><td>{{e.name}}</td><td>{{e.department?.name}}</td><td>{{e.manager?.name||"未设置"}}</td><td>{{e.status}}</td><td><el-button size="small" @click="changeStatus(e)">{{e.status==="ACTIVE"?"停用":"启用"}}</el-button></td></tr>
-    <tr v-if="!employees.length"><td colspan="6" class="empty">暂无员工</td></tr>
+  <div class="panel"><div class="panel-title">员工档案</div><table class="simple-table"><thead><tr><th>工号</th><th>姓名</th><th>部门</th><th>直属主管</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody>
+    <tr v-for="e in employees" :key="e.id"><td>{{e.employeeNo}}</td><td>{{e.name}}</td><td>{{e.department?.name}}</td><td>{{e.manager?.name||"未设置"}}</td><td><el-tag v-for="item in e.roles" :key="item.roleId" size="small" style="margin-right:4px">{{item.role.name}}</el-tag></td><td>{{e.status}}</td><td><el-button size="small" @click="openRoles(e)">配置角色</el-button><el-button size="small" @click="changeStatus(e)">{{e.status==="ACTIVE"?"停用":"启用"}}</el-button></td></tr>
+    <tr v-if="!employees.length"><td colspan="7" class="empty">暂无员工</td></tr>
   </tbody></table></div>
 </div>
+<div class="panel" style="margin-top:18px">
+  <div class="page-head" style="margin-bottom:12px"><div class="panel-title" style="margin-bottom:4px">角色与人员权限</div><div class="muted">员工默认拥有 EMPLOYEE 角色，可按岗位分配 HR、ADMIN 等角色</div></div>
+  <div class="table-wrap"><table class="simple-table"><thead><tr><th>角色编码</th><th>描述</th><th>成员数</th></tr></thead><tbody>
+    <tr v-for="r in roles" :key="r.id"><td>{{r.name}}</td><td>{{r.description||"—"}}</td><td>{{r._count?.employees||0}}</td></tr>
+    <tr v-if="!roles.length"><td colspan="3" class="empty">暂无角色</td></tr>
+  </tbody></table></div>
+</div>
+<div class="panel" style="margin-top:18px">
+  <div class="panel-title">操作审计日志（最近 300 条）</div>
+  <div class="table-wrap"><table class="simple-table"><thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>对象</th><th>详情</th></tr></thead><tbody>
+    <tr v-for="a in auditLogs" :key="a.id"><td>{{new Date(a.createdAt).toLocaleString()}}</td><td>{{a.actorId||"系统"}}</td><td>{{a.action}}</td><td>{{a.entityType}} / {{a.entityId}}</td><td>{{JSON.stringify(a.detail||{})}}</td></tr>
+    <tr v-if="!auditLogs.length"><td colspan="5" class="empty">暂无审计日志</td></tr>
+  </tbody></table></div>
+</div>
+<el-dialog v-model="roleDialog" title="配置员工角色" width="480px">
+  <div class="muted" style="margin-bottom:12px">{{selectedEmployee?.name}}（{{selectedEmployee?.employeeNo}}）</div>
+  <el-select v-model="selectedRoleIds" multiple filterable style="width:100%" placeholder="选择角色">
+    <el-option v-for="r in roles" :key="r.id" :label="r.name+' · '+(r.description||'')" :value="r.id"/>
+  </el-select>
+  <template #footer><el-button @click="roleDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="saveRoles">保存</el-button></template>
+</el-dialog>
+<el-dialog v-model="roleCreateDialog" title="新增角色" width="420px">
+  <el-form label-position="top"><el-form-item label="角色编码（例如 HR）"><el-input v-model="roleForm.name"/></el-form-item><el-form-item label="角色描述"><el-input v-model="roleForm.description"/></el-form-item></el-form>
+  <template #footer><el-button @click="roleCreateDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="createRole">创建</el-button></template>
+</el-dialog>
 <div class="panel" style="margin-top:18px">
   <div class="page-head" style="margin-bottom:12px"><div><div class="panel-title" style="margin-bottom:4px">加班考勤与额度规则</div><div class="muted">由 HR 配置；倍率和额度有效期应与企业制度保持一致</div></div><el-button type="primary" :loading="saving" @click="savePolicy">保存规则</el-button></div>
   <div class="grid-2">

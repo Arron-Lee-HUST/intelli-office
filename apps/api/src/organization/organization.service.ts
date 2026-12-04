@@ -32,7 +32,7 @@ export class OrganizationService {
   }
   async upsertCalendarDay(actorId:string,orgId:string,body:{date:string;dayType:OvertimeDayType;note?:string}) {
     await this.assertHr(actorId,orgId);
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(body.date)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(body.date)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
     const date=new Date(body.date+"T00:00:00.000Z");
     if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.date) throw new BadRequestException("工作日历日期无效");
     const record=await this.prisma.workCalendarDay.upsert({
@@ -45,7 +45,7 @@ export class OrganizationService {
   }
   async deleteCalendarDay(actorId:string,orgId:string,dateValue:string) {
     await this.assertHr(actorId,orgId);
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) throw new BadRequestException("日期必须使用 YYYY-MM-DD 格式");
     const date=new Date(dateValue+"T00:00:00.000Z");
     if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==dateValue) throw new BadRequestException("工作日历日期无效");
     const record=await this.prisma.workCalendarDay.findUnique({where:{organizationId_date:{organizationId:orgId,date}}});

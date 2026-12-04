@@ -1,1 +1,51 @@
-{"pages":[{"path":"pages/login/index","style":{"navigationBarTitleText":"登录"}},{"path":"pages/index/index","style":{"navigationBarTitleText":"智慧办公"}},{"path":"pages/overtime/index","style":{"navigationBarTitleText":"加班申请"}},{"path":"pages/leave/index","style":{"navigationBarTitleText":"请假 / 调休"}},{"path":"pages/punch/index","style":{"navigationBarTitleText":"现场签到 / 签退"}},{"path":"pages/approvals/index","style":{"navigationBarTitleText":"我的审批"}}],"globalStyle":{"navigationBarTextStyle":"black","navigationBarBackgroundColor":"#ffffff","backgroundColor":"#f5f6fa"}}
+{
+  "pages": [
+    {
+      "path": "pages/login/index",
+      "style": {
+        "navigationBarTitleText": "登录"
+      }
+    },
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "智慧办公"
+      }
+    },
+    {
+      "path": "pages/overtime/index",
+      "style": {
+        "navigationBarTitleText": "加班申请"
+      }
+    },
+    {
+      "path": "pages/leave/index",
+      "style": {
+        "navigationBarTitleText": "请假 / 调休"
+      }
+    },
+    {
+      "path": "pages/punch/index",
+      "style": {
+        "navigationBarTitleText": "现场签到 / 签退"
+      }
+    },
+    {
+      "path": "pages/approvals/index",
+      "style": {
+        "navigationBarTitleText": "我的审批"
+      }
+    },
+    {
+      "path": "pages/records/index",
+      "style": {
+        "navigationBarTitleText": "我的记录"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f5f6fa"
+  }
+}

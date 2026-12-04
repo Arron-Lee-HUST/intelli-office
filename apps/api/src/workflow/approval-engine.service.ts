@@ -40,8 +40,8 @@ export class ApprovalEngineService {
     });
     return Promise.all(tasks.map(async task => {
       const application = task.instance.businessType === "OVERTIME"
-        ? await this.prisma.overtimeApplication.findUnique({ where: { id: task.instance.businessId }, include: { employee: { include: { department: true } } } })
-        : await this.prisma.leaveApplication.findUnique({ where: { id: task.instance.businessId }, include: { employee: { include: { department: true } } } });
+        ? await this.prisma.overtimeApplication.findUnique({ where: { id: task.instance.businessId }, include: { employee: { select: { id: true, name: true, employeeNo: true, department: { select: { id: true, name: true } } } } } })
+        : await this.prisma.leaveApplication.findUnique({ where: { id: task.instance.businessId }, include: { employee: { select: { id: true, name: true, employeeNo: true, department: { select: { id: true, name: true } } } } } });
       return { ...task, application };
     }));
   }
@@ -115,12 +115,16 @@ export class ApprovalEngineService {
   async transferTask(taskId: string, actorId: string, targetEmployeeId: string, comment: string) {
     if (!comment.trim()) throw new BadRequestException("转交时必须填写原因");
     return this.prisma.$transaction(async tx => {
+      const initial = await tx.approvalTask.findUnique({ where: { id: taskId }, include: { instance: true } });
+      if (!initial) throw new NotFoundException("待办审批任务不存在");
+      await tx.$queryRawUnsafe('SELECT "id" FROM "WorkflowInstance" WHERE "id" = $1 FOR UPDATE', initial.instanceId);
       const task = await tx.approvalTask.findUnique({ where: { id: taskId }, include: { instance: true } });
       if (!task || task.status !== "PENDING" || task.instance.status !== "PENDING") throw new NotFoundException("待办审批任务不存在");
       if (task.assigneeId !== actorId) throw new ForbiddenException("只有当前审批人可以转交");
       if (targetEmployeeId === actorId) throw new BadRequestException("不能转交给自己");
       const applicantId = await this.getApplicantId(tx, task.instance.businessType, task.instance.businessId);
       const applicant = await tx.employee.findUnique({ where: { id: applicantId } });
+      if (targetEmployeeId === applicantId) throw new BadRequestException("不能将审批任务转交给申请人");
       const target = await tx.employee.findFirst({ where: { id: targetEmployeeId, organizationId: applicant?.organizationId, status: "ACTIVE" } });
       if (!target) throw new BadRequestException("转交对象不存在或已停用");
       await tx.approvalTask.update({ where: { id: taskId }, data: { delegatedFromId: actorId, assigneeId: targetEmployeeId, comment } });
@@ -172,7 +176,7 @@ export class ApprovalEngineService {
       candidates = holders.map(holder => holder.id);
     }
     const active = candidates.length ? await tx.employee.findMany({
-      where: { id: { in: candidates }, organizationId: orgId, status: "ACTIVE", id: { not: employeeId } },
+      where: { id: { in: candidates, not: employeeId }, organizationId: orgId, status: "ACTIVE" },
       select: { id: true }, orderBy: { createdAt: "asc" }
     }) : [];
     if (active.length) {

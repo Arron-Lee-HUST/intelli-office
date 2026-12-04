@@ -45,6 +45,17 @@ export class LeaveService {
     });
   }
   ledger(employeeId:string) { return this.prisma.compTimeLedger.findMany({where:{employeeId},orderBy:{createdAt:"desc"},take:200}); }
+  async managedLedger(actorId:string,orgId:string) {
+    const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
+    if(!actor) throw new ForbiddenException();
+    const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
+    const people=await this.prisma.employee.findMany({where:admin?{organizationId:orgId}:{organizationId:orgId,managerId:actorId},select:{id:true,name:true,employeeNo:true}});
+    const ids=people.map(p=>p.id);
+    if(!ids.length) return [];
+    const records=await this.prisma.compTimeLedger.findMany({where:{employeeId:{in:ids}},orderBy:{createdAt:"desc"},take:1000});
+    const byId=new Map(people.map(p=>[p.id,p]));
+    return records.map(record=>({...record,employee:byId.get(record.employeeId)}));
+  }
   decide(id:string,actorId:string,decision:"APPROVE"|"REJECT",comment:string) { return this.engine.actForBusiness(BusinessType.LEAVE,id,undefined,actorId,decision,comment); }
   async withdraw(id:string,employeeId:string) {
     const leave=await this.prisma.leaveApplication.findUnique({where:{id}});

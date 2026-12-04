@@ -21,6 +21,7 @@ export class LeaveService {
           if(take<=0) continue;
           await tx.compTimeLot.update({where:{id:lot.id},data:{reservedMinutes:{increment:take}}});
           await tx.compTimeAllocation.create({data:{leaveId:leave.id,lotId:lot.id,minutes:take}});
+          await tx.compTimeLedger.create({data:{employeeId,lotId:lot.id,leaveId:leave.id,type:"RESERVE",minutes:take,note:"调休申请冻结额度"}});
           remaining-=take; if(remaining===0) break;
         }
         if(remaining>0) throw new BadRequestException("加班调休额度不足，可用额度不足");
@@ -43,18 +44,18 @@ export class LeaveService {
       return {totalMinutes,reservedMinutes,consumedMinutes,availableMinutes:totalMinutes-reservedMinutes-consumedMinutes};
     });
   }
-  decide(id:string,actorId:string,decision:"APPROVE"|"REJECT",comment:string) {
-    return this.engine.actForBusiness(BusinessType.LEAVE,id,undefined,actorId,decision,comment);
-  }
+  ledger(employeeId:string) { return this.prisma.compTimeLedger.findMany({where:{employeeId},orderBy:{createdAt:"desc"},take:200}); }
+  decide(id:string,actorId:string,decision:"APPROVE"|"REJECT",comment:string) { return this.engine.actForBusiness(BusinessType.LEAVE,id,undefined,actorId,decision,comment); }
   async withdraw(id:string,employeeId:string) {
     const leave=await this.prisma.leaveApplication.findUnique({where:{id}});
     if(!leave||leave.employeeId!==employeeId) throw new NotFoundException("请假申请不存在");
     if(leave.status!=="PENDING") throw new BadRequestException("只有审批中的申请可以撤回");
     return this.prisma.$transaction(async tx=>{
-      const allocations=await tx.compTimeAllocation.findMany({where:{leaveId:id,status:"RESERVED"}});
+      const allocations=await tx.compTimeAllocation.findMany({where:{leaveId:id,status:"RESERVED"},include:{lot:true}});
       for(const a of allocations) {
         await tx.compTimeLot.update({where:{id:a.lotId},data:{reservedMinutes:{decrement:a.minutes}}});
         await tx.compTimeAllocation.update({where:{id:a.id},data:{status:"RELEASED"}});
+        await tx.compTimeLedger.create({data:{employeeId,lotId:a.lotId,leaveId:id,type:"RELEASE",minutes:a.minutes,note:"员工撤回调休申请，释放冻结额度"}});
       }
       await this.engine.withdraw(tx,BusinessType.LEAVE,id);
       return tx.leaveApplication.update({where:{id},data:{status:"WITHDRAWN"}});

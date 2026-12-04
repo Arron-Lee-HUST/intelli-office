@@ -14,6 +14,7 @@ export class LeaveController {
   @Get() managed(@CurrentEmployee() user:{id:string;organizationId:string}) { return this.service.listManaged(user.id,user.organizationId); }
   @Get("mine") mine(@CurrentEmployee("id") id:string) { return this.service.listMine(id); }
   @Get("balance") balance(@CurrentEmployee("id") id:string) { return this.service.balance(id); }
+  @Get("ledger") ledger(@CurrentEmployee("id") id:string) { return this.service.ledger(id); }
   @Post(":id/decide") decide(@CurrentEmployee("id") actor:string,@Param("id") id:string,@Body() body:DecideDto) { return this.service.decide(id,actor,body.decision,body.comment); }
   @Post(":id/withdraw") withdraw(@CurrentEmployee("id") id:string,@Param("id") leaveId:string) { return this.service.withdraw(leaveId,id); }
 }

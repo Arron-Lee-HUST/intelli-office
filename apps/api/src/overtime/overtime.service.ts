@@ -25,8 +25,8 @@ export class OvertimeService {
     const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
     if(!actor) throw new ForbiddenException();
     const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    if(!admin) return this.prisma.overtimeApplication.findMany({where:{employee:{is:{organizationId:orgId,managerId:actorId}}},include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:300});
-    return this.prisma.overtimeApplication.findMany({where:{employee:{is:{organizationId:orgId}}},include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:500});
+    const where=admin?{employee:{is:{organizationId:orgId}}}:{employee:{is:{organizationId:orgId,managerId:actorId}}};
+    return this.prisma.overtimeApplication.findMany({where,include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:500});
   }
   async approve(id:string,actorId:string) {
     const item=await this.prisma.overtimeApplication.findUnique({where:{id}});
@@ -68,8 +68,20 @@ export class OvertimeService {
     return this.prisma.$transaction(async tx=>{
       const punch=await tx.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});
       await tx.overtimeApplication.update({where:{id},data:{status:actualMinutes>0?"COMPLETED":"REVIEW_REQUIRED",actualMinutes,creditedMinutes:actualMinutes}});
-      if(actualMinutes>0) await tx.compTimeLot.create({data:{employeeId,sourceOvertimeId:id,totalMinutes:actualMinutes}});
+      if(actualMinutes>0) {
+        const lot=await tx.compTimeLot.create({data:{employeeId,sourceOvertimeId:id,totalMinutes:actualMinutes}});
+        await tx.compTimeLedger.create({data:{employeeId,lotId:lot.id,overtimeId:id,type:"CREDIT",minutes:actualMinutes,note:"加班签退核算入账"}});
+      }
       return punch;
     });
+  }
+  async getWatermarkedPhoto(overtimeId:string,punchId:string,actorId:string) {
+    const punch=await this.prisma.attendancePunch.findFirst({where:{id:punchId,overtimeId},include:{overtime:{include:{employee:true}}}});
+    if(!punch) throw new NotFoundException("照片记录不存在");
+    const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
+    const admin=actor?.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
+    const owner=punch.employeeId===actorId,manager=punch.overtime.employee.managerId===actorId;
+    if(!owner&&!manager&&!admin) throw new ForbiddenException("无权查看此考勤照片");
+    return this.photos.read(punch.watermarkedPhotoKey);
   }
 }

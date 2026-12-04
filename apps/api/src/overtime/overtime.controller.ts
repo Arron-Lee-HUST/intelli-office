@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Type } from "class-transformer";
 import { IsDateString, IsNumber, IsOptional, IsString, Min, MinLength } from "class-validator";
@@ -23,4 +23,8 @@ export class OvertimeController {
   punchIn(@CurrentEmployee("id") actor:string,@Param("id") id:string,@Body() body:PunchDto,@UploadedFile() photo:Express.Multer.File) { return this.service.punch(id,actor,"CHECK_IN",body,photo); }
   @Post(":id/punch-out") @UseInterceptors(FileInterceptor("photo",{storage:memoryStorage(),limits:{fileSize:8*1024*1024}}))
   punchOut(@CurrentEmployee("id") actor:string,@Param("id") id:string,@Body() body:PunchDto,@UploadedFile() photo:Express.Multer.File) { return this.service.punch(id,actor,"CHECK_OUT",body,photo); }
+  @Get(":id/punches/:punchId/photo")
+  async photo(@CurrentEmployee("id") actor:string,@Param("id") id:string,@Param("punchId") punchId:string) {
+    return new StreamableFile(await this.service.getWatermarkedPhoto(id,punchId,actor),{type:"image/jpeg",disposition:"inline"});
+  }
 }

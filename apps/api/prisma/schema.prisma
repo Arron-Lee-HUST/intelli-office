@@ -37,6 +37,13 @@ enum AllocationStatus {
   CONSUMED
   RELEASED
 }
+enum CompTimeLedgerType {
+  CREDIT
+  RESERVE
+  RELEASE
+  DEBIT
+  ADJUST
+}
 model Organization {
   id String @id @default(cuid())
   name String
@@ -172,6 +179,19 @@ model CompTimeAllocation {
   createdAt DateTime @default(now())
   @@unique([leaveId, lotId])
   @@index([lotId, status])
+}
+model CompTimeLedger {
+  id String @id @default(cuid())
+  employeeId String
+  lotId String
+  overtimeId String?
+  leaveId String?
+  type CompTimeLedgerType
+  minutes Int
+  note String?
+  createdAt DateTime @default(now())
+  @@index([employeeId, createdAt])
+  @@index([lotId, createdAt])
 }
 model WorkflowDefinition {
   id String @id @default(cuid())

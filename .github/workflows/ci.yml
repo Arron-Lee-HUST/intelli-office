@@ -43,3 +43,4 @@ jobs:
           node-version: 22
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @intelli-office/mobile build:h5
+      - run: pnpm --filter @intelli-office/mobile build:mp-weixin

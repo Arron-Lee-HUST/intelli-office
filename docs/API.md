@@ -11,7 +11,8 @@
 | POST | /overtime/:id/punch-in / punch-out | 原图上传、GPS 定位与服务端水印 |
 | GET | /overtime/:id/punches/:punchId/photo | 鉴权查看水印照片 |
 | POST/GET | /leave, /leave/mine, /leave | 请假/调休创建、本人及管理范围查询 |
-| GET | /leave/balance, /leave/ledger | 可用调休余额与不可变流水 |
+| GET | /leave/balance, /leave/ledger | 本人可用调休余额与不可变流水 |
+| GET | /leave/ledger/managed | HR/主管可见范围内额度流水 |
 | POST | /leave/:id/decide / withdraw | 审批、撤回和额度释放 |
 | GET/POST | /workflows | 流程定义列表和新版本草稿 |
 | POST | /workflows/:id/publish | 发布流程版本 |

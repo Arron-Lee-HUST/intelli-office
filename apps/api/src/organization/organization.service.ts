@@ -16,14 +16,14 @@ export class OrganizationService {
     await this.assertHr(actorId,orgId);
     if(body.parentId&&!(await this.prisma.department.findFirst({where:{id:body.parentId,organizationId:orgId}}))) throw new BadRequestException("上级部门不属于当前组织");
     if(body.managerEmployeeId&&!(await this.prisma.employee.findFirst({where:{id:body.managerEmployeeId,organizationId:orgId,status:"ACTIVE"}}))) throw new BadRequestException("部门负责人不存在或已停用");
-    return this.prisma.department.create({data:{organizationId:orgId,name:body.name,parentId:body.parentId,managerEmployeeId:body.managerEmployeeId}});
+    return this.prisma.department.create({data:{organizationId:orgId,name:body.name,parentId:body.parentId||undefined,managerEmployeeId:body.managerEmployeeId||undefined}});
   }
   async createEmployee(actorId:string,orgId:string,body:{employeeNo:string;name:string;email:string;password:string;departmentId:string;managerId?:string;phone?:string}) {
     await this.assertHr(actorId,orgId);
     if(!(await this.prisma.department.findFirst({where:{id:body.departmentId,organizationId:orgId}}))) throw new BadRequestException("部门不属于当前组织");
     if(body.managerId&&!(await this.prisma.employee.findFirst({where:{id:body.managerId,organizationId:orgId,status:"ACTIVE"}}))) throw new BadRequestException("直属主管不存在或已停用");
     return this.prisma.$transaction(async tx=>{
-      const employee=await tx.employee.create({data:{organizationId:orgId,departmentId:body.departmentId,managerId:body.managerId,employeeNo:body.employeeNo,name:body.name,email:body.email,phone:body.phone,passwordHash:await bcrypt.hash(body.password,12)}});
+      const employee=await tx.employee.create({data:{organizationId:orgId,departmentId:body.departmentId,managerId:body.managerId||undefined,employeeNo:body.employeeNo,name:body.name,email:body.email,phone:body.phone||undefined,passwordHash:await bcrypt.hash(body.password,12)}});
       const role=await tx.role.upsert({where:{name:"EMPLOYEE"},update:{},create:{name:"EMPLOYEE",description:"普通员工"}});
       await tx.employeeRole.create({data:{employeeId:employee.id,roleId:role.id}});
       await tx.auditLog.create({data:{actorId,action:"EMPLOYEE_CREATED",entityType:"Employee",entityId:employee.id,detail:{employeeNo:body.employeeNo,email:body.email}}});

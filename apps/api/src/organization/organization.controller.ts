@@ -1,11 +1,12 @@
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
-import { IsEmail, IsOptional, IsString, MinLength } from "class-validator";
+import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from "class-validator";
+import { EmployeeStatus } from "@prisma/client";
 import { CurrentEmployee } from "../common/current-employee.decorator";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { OrganizationService } from "./organization.service";
 class CreateDepartmentDto { @IsString() @MinLength(2) name!:string; @IsOptional() @IsString() parentId?:string; @IsOptional() @IsString() managerEmployeeId?:string; }
 class CreateEmployeeDto { @IsString() employeeNo!:string; @IsString() name!:string; @IsEmail() email!:string; @IsString() @MinLength(8) password!:string; @IsString() departmentId!:string; @IsOptional() @IsString() managerId?:string; @IsOptional() @IsString() phone?:string; }
-class StatusDto { @IsString() status!:"ACTIVE"|"DISABLED"|"RESIGNED"; }
+class StatusDto { @IsEnum(EmployeeStatus) status!:EmployeeStatus; }
 @UseGuards(JwtAuthGuard)
 @Controller("organization")
 export class OrganizationController {

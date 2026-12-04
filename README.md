@@ -1,36 +1,28 @@
 # Intelli Office
 
-智慧办公系统（第一版）：加班申请与审批、加班签到/签退、加班调休、组织架构及可配置审批流。
+智慧办公系统 V1：加班申请、审批、现场签到/签退、加班调休、组织架构与审批流程配置。
 
-## Monorepo
+## 技术栈与目录
+- apps/api：NestJS + Prisma + PostgreSQL
+- apps/admin：Vue 3 + TypeScript + Vite + Element Plus
+- apps/mobile：uni-app + Vue 3，构建微信小程序和 H5
+- packages/contracts：前后端共享类型
+- docs：PRD、业务规则、架构、API、安全设计
 
-- `apps/api`: NestJS + Prisma + PostgreSQL API
-- `apps/admin`: Vue 3 + TypeScript + Vite + Element Plus 管理端
-- `apps/mobile`: uni-app + Vue 3 + TypeScript，统一构建微信小程序与 H5
-- `packages/contracts`: 前后端共享 DTO、枚举与接口契约
-- `docs`: 产品需求、业务规则、架构、接口及部署文档
+## 本地启动
+1. 安装 Node.js LTS、pnpm 9、Docker。
+2. 复制根目录 .env.example 为 apps/api/.env（或在仓库根目录提供环境变量），修改数据库与 JWT 配置。
+3. 启动数据库：docker compose up -d postgres
+4. 安装依赖：pnpm install
+5. 生成 Prisma Client：pnpm db:generate
+6. 同步开发数据库：pnpm db:push
+7. 初始化演示管理员：pnpm db:seed
+8. 启动 API 和管理端：pnpm --filter @intelli-office/api dev；另开终端 pnpm --filter @intelli-office/admin dev
+9. 移动端：pnpm --filter @intelli-office/mobile dev:h5 或 dev:mp-weixin
 
-## 第一版核心业务
+本地演示账号由 SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD 配置，默认值仅供开发使用。登录 API：POST /api/v1/auth/login。管理端在完成登录页前可在浏览器开发者工具中设置 localStorage 的 office-token。小程序请替换 manifest.json 中的 AppID 和接口域名。
 
-1. 加班申请：提交预计起止时间、事由、项目/地点和附件；按配置流程审批。
-2. 加班考勤：移动端开始签到、结束签退；拍摄现场照片、采集定位与精度，服务端生成带用户、服务器时间、经纬度/地址水印的留档图片。
-3. 加班时长：按审批通过的申请与有效考勤计算实际时长，经规则扣除休息时间/舍入后生成加班额度台账。
-4. 加班调休：提交前校验可用额度；提交时冻结额度，审批通过后正式扣减；撤回/驳回释放冻结额度。
-5. 请假申请：普通请假与加班调休分开建模；调休不得超过可用额度，支持多笔额度 FIFO 消耗及逐笔追溯。
-6. 组织架构：组织、部门树、员工、直属主管、岗位角色与账号权限。
-7. 审批配置：按业务类型配置流程版本、审批节点、审批人解析规则、会签/或签、抄送及启停；申请提交时固化流程快照。
+## 业务口径
+采用开始签到与结束签退。水印由服务端生成，使用服务器时间和客户端定位。调休申请提交时锁定额度批次，审批通过后消耗，驳回或撤回释放。生产环境必须启用私有对象存储、HTTPS、RBAC/数据范围、审计及密钥托管。
 
-## 技术方案
-
-采用 pnpm workspace。管理端和移动端共享 `packages/contracts` 中的业务枚举与类型；API 使用 NestJS、Prisma、PostgreSQL。上传照片使用对象存储适配层，开发环境可使用本地存储；正式环境应配置私有桶、短期签名 URL 和访问鉴权。
-
-## 本地开发（配置文件完成后）
-
-1. 安装 Node.js LTS、pnpm、Docker。
-2. 复制各应用的 `.env.example` 为 `.env` 并配置数据库、JWT 与对象存储参数。
-3. `pnpm install`
-4. `docker compose up -d postgres`
-5. `pnpm db:generate && pnpm db:migrate && pnpm db:seed`
-6. `pnpm dev`
-
-详细需求与业务口径见 `docs/PRD.md`、`docs/BUSINESS_RULES.md`；接口与架构见 `docs/ARCHITECTURE.md`、`docs/API.md`。
+详细需求见 docs/PRD.md、docs/BUSINESS_RULES.md、docs/ARCHITECTURE.md、docs/API.md 与 docs/SECURITY.md。

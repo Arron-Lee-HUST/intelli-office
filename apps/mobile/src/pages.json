@@ -41,6 +41,12 @@
       "style": {
         "navigationBarTitleText": "我的记录"
       }
+    },
+    {
+      "path": "pages/notifications/index",
+      "style": {
+        "navigationBarTitleText": "消息中心"
+      }
     }
   ],
   "globalStyle": {

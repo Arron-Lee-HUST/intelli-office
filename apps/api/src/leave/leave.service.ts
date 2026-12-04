@@ -1,11 +1,15 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BusinessType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { ApprovalEngineService } from "../workflow/approval-engine.service";
 @Injectable()
 export class LeaveService {
-  constructor(private prisma:PrismaService) {}
+  constructor(private prisma:PrismaService,private engine:ApprovalEngineService) {}
   async create(employeeId:string,body:{leaveType:"ANNUAL"|"SICK"|"PERSONAL"|"COMP_TIME";startAt:string;endAt:string;reason:string}) {
     const startAt=new Date(body.startAt),endAt=new Date(body.endAt),requestedMinutes=Math.floor((endAt.getTime()-startAt.getTime())/60000);
     if(!Number.isFinite(requestedMinutes)||requestedMinutes<=0) throw new BadRequestException("请假时间范围无效");
+    const employee=await this.prisma.employee.findUnique({where:{id:employeeId}});
+    if(!employee) throw new NotFoundException("员工不存在");
     return this.prisma.$transaction(async tx=>{
       const leave=await tx.leaveApplication.create({data:{employeeId,leaveType:body.leaveType,startAt,endAt,requestedMinutes,reason:body.reason}});
       if(body.leaveType==="COMP_TIME") {
@@ -21,26 +25,19 @@ export class LeaveService {
         }
         if(remaining>0) throw new BadRequestException("加班调休额度不足，可用额度不足");
       }
+      await this.engine.start(tx,employee.organizationId,employeeId,BusinessType.LEAVE,leave.id);
       return leave;
     });
   }
   listMine(employeeId:string) { return this.prisma.leaveApplication.findMany({where:{employeeId},include:{allocations:true},orderBy:{createdAt:"desc"},take:100}); }
-  async decide(id:string,actorId:string,decision:"APPROVE"|"REJECT",comment:string) {
-    const leave=await this.prisma.leaveApplication.findUnique({where:{id},include:{employee:true}});
-    if(!leave) throw new NotFoundException("请假申请不存在");
-    if(leave.status!=="PENDING") throw new BadRequestException("当前申请状态不能审批");
-    if(leave.employeeId===actorId) throw new ForbiddenException("不能审批自己的申请");
-    const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
-    const admin=actor?.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    if(!admin&&leave.employee.managerId!==actorId) throw new ForbiddenException("无权审批此申请");
-    return this.prisma.$transaction(async tx=>{
-      const allocations=await tx.compTimeAllocation.findMany({where:{leaveId:id,status:"RESERVED"}});
-      for(const a of allocations) {
-        await tx.compTimeLot.update({where:{id:a.lotId},data:decision==="APPROVE"?{reservedMinutes:{decrement:a.minutes},consumedMinutes:{increment:a.minutes}}:{reservedMinutes:{decrement:a.minutes}}});
-        await tx.compTimeAllocation.update({where:{id:a.id},data:{status:decision==="APPROVE"?"CONSUMED":"RELEASED"}});
-      }
-      return tx.leaveApplication.update({where:{id},data:{status:decision==="APPROVE"?"APPROVED":"REJECTED"}});
+  balance(employeeId:string) {
+    return this.prisma.compTimeLot.aggregate({where:{employeeId,OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},_sum:{totalMinutes:true,reservedMinutes:true,consumedMinutes:true}}).then(result=>{
+      const totalMinutes=result._sum.totalMinutes||0,reservedMinutes=result._sum.reservedMinutes||0,consumedMinutes=result._sum.consumedMinutes||0;
+      return {totalMinutes,reservedMinutes,consumedMinutes,availableMinutes:totalMinutes-reservedMinutes-consumedMinutes};
     });
+  }
+  decide(id:string,actorId:string,decision:"APPROVE"|"REJECT",comment:string) {
+    return this.engine.actForBusiness(BusinessType.LEAVE,id,undefined,actorId,decision,comment);
   }
   async withdraw(id:string,employeeId:string) {
     const leave=await this.prisma.leaveApplication.findUnique({where:{id}});
@@ -52,6 +49,7 @@ export class LeaveService {
         await tx.compTimeLot.update({where:{id:a.lotId},data:{reservedMinutes:{decrement:a.minutes}}});
         await tx.compTimeAllocation.update({where:{id:a.id},data:{status:"RELEASED"}});
       }
+      await this.engine.withdraw(tx,BusinessType.LEAVE,id);
       return tx.leaveApplication.update({where:{id},data:{status:"WITHDRAWN"}});
     });
   }

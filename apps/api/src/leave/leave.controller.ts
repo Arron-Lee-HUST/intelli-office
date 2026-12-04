@@ -12,6 +12,7 @@ export class LeaveController {
   constructor(private service:LeaveService) {}
   @Post() create(@CurrentEmployee("id") id:string,@Body() body:CreateLeaveDto) { return this.service.create(id,body); }
   @Get("mine") mine(@CurrentEmployee("id") id:string) { return this.service.listMine(id); }
+  @Get("balance") balance(@CurrentEmployee("id") id:string) { return this.service.balance(id); }
   @Post(":id/decide") decide(@CurrentEmployee("id") actor:string,@Param("id") id:string,@Body() body:DecideDto) { return this.service.decide(id,actor,body.decision,body.comment); }
   @Post(":id/withdraw") withdraw(@CurrentEmployee("id") id:string,@Param("id") leaveId:string) { return this.service.withdraw(leaveId,id); }
 }

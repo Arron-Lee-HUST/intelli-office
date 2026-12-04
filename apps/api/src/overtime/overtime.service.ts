@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { BusinessType, OvertimeDayType } from "@prisma/client";
+import { BusinessType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ApprovalEngineService } from "../workflow/approval-engine.service";
 import { PhotoWatermarkService } from "./photo-watermark.service";

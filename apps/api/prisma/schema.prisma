@@ -53,6 +53,22 @@ enum CompTimeLedgerType {
   ADJUST
 }
 
+enum AnnualLeaveLedgerType {
+  CREDIT
+  RESERVE
+  RELEASE
+  DEBIT
+  ADJUST
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  SKIPPED
+}
+
 enum OvertimeDayType {
   WORKDAY
   REST_DAY
@@ -67,6 +83,7 @@ model Organization {
   employees        Employee[]
   workflows        WorkflowDefinition[]
   attendancePolicy AttendancePolicy?
+  leavePolicy      LeavePolicy?
   calendarDays     WorkCalendarDay[]
   createdAt        DateTime           @default(now())
 }
@@ -105,6 +122,11 @@ model Employee {
   roles          EmployeeRole[]
   overtime       OvertimeApplication[]
   leaves         LeaveApplication[]
+  annualLeaveBalances AnnualLeaveBalance[]
+  annualLeaveLedger   AnnualLeaveLedger[]
+  notifications       Notification[]
+  wechatOpenId        String?         @unique
+  wechatSubscribeGrantedAt DateTime?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -143,6 +165,17 @@ model AttendancePolicy {
   restDayMultiplier     Float        @default(1.5)
   holidayMultiplier     Float        @default(2)
   compTimeValidityDays  Int?
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedAt             DateTime     @updatedAt
+}
+
+model LeavePolicy {
+  id                    String       @id @default(cuid())
+  organizationId        String       @unique
+  morningStartMinute    Int          @default(540)
+  morningEndMinute      Int          @default(720)
+  afternoonStartMinute  Int          @default(780)
+  afternoonEndMinute    Int          @default(1080)
   organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   updatedAt             DateTime     @updatedAt
 }
@@ -210,15 +243,51 @@ model LeaveApplication {
   startAt          DateTime
   endAt            DateTime
   requestedMinutes Int
+  calculation      Json?
   reason           String
   status           ApplicationStatus  @default(PENDING)
   decisionComment  String?
   employee         Employee           @relation(fields: [employeeId], references: [id])
   allocations      CompTimeAllocation[]
+  annualLeaveLedger AnnualLeaveLedger[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
   @@index([employeeId, status, startAt])
+}
+
+model AnnualLeaveBalance {
+  id              String              @id @default(cuid())
+  employeeId      String
+  year            Int
+  totalMinutes    Int                 @default(0)
+  reservedMinutes Int                 @default(0)
+  consumedMinutes Int                 @default(0)
+  employee        Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  ledger          AnnualLeaveLedger[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@unique([employeeId, year])
+  @@index([year, employeeId])
+}
+
+model AnnualLeaveLedger {
+  id         String                @id @default(cuid())
+  employeeId String
+  balanceId  String
+  leaveId    String?
+  type       AnnualLeaveLedgerType
+  minutes    Int
+  note       String?
+  employee   Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  balance    AnnualLeaveBalance    @relation(fields: [balanceId], references: [id], onDelete: Cascade)
+  leave      LeaveApplication?     @relation(fields: [leaveId], references: [id], onDelete: SetNull)
+  createdAt  DateTime              @default(now())
+
+  @@index([employeeId, createdAt])
+  @@index([balanceId, createdAt])
+  @@index([leaveId, type])
 }
 
 model CompTimeLot {
@@ -263,6 +332,40 @@ model CompTimeLedger {
 
   @@index([employeeId, createdAt])
   @@index([lotId, createdAt])
+}
+
+model Notification {
+  id           String       @id @default(cuid())
+  employeeId   String
+  type         String
+  title        String
+  content      String
+  businessType BusinessType?
+  businessId   String?
+  metadata     Json?
+  readAt       DateTime?
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  deliveries   NotificationDelivery[]
+  createdAt    DateTime     @default(now())
+
+  @@index([employeeId, readAt, createdAt])
+  @@index([businessType, businessId])
+}
+
+model NotificationDelivery {
+  id             String                     @id @default(cuid())
+  notificationId String
+  status         NotificationDeliveryStatus @default(PENDING)
+  attempts       Int                        @default(0)
+  nextAttemptAt  DateTime                   @default(now())
+  processingAt   DateTime?
+  sentAt         DateTime?
+  lastError      String?
+  notification   Notification               @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  @@index([status, nextAttemptAt, createdAt])
 }
 
 model WorkflowDefinition {

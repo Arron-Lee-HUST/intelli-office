@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { EmployeeStatus, OvertimeDayType } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
+type LeavePolicyInput = { morningStartMinute:number; morningEndMinute:number; afternoonStartMinute:number; afternoonEndMinute:number };
+const DEFAULT_LEAVE_POLICY: LeavePolicyInput = { morningStartMinute:540, morningEndMinute:720, afternoonStartMinute:780, afternoonEndMinute:1080 };
 type AttendancePolicyInput = {
   minAccuracyMeters: number; geofenceEnabled: boolean; geofenceLatitude: number | null; geofenceLongitude: number | null;
   geofenceRadiusMeters: number | null; earlyCheckInMinutes: number; breakDeductionMinutes: number;
@@ -53,6 +55,20 @@ export class OrganizationService {
     await this.prisma.workCalendarDay.delete({where:{id:record.id}});
     await this.prisma.auditLog.create({data:{actorId,action:"WORK_CALENDAR_DELETED",entityType:"WorkCalendarDay",entityId:record.id,detail:{date:dateValue}}});
     return {success:true};
+  }
+  async getLeavePolicy(orgId:string) {
+    return (await this.prisma.leavePolicy.findUnique({where:{organizationId:orgId}})) || DEFAULT_LEAVE_POLICY;
+  }
+  async updateLeavePolicy(actorId:string,orgId:string,body:LeavePolicyInput) {
+    await this.assertHr(actorId,orgId);
+    const values=[body.morningStartMinute,body.morningEndMinute,body.afternoonStartMinute,body.afternoonEndMinute];
+    if(values.some(value=>!Number.isInteger(value)||value<0||value>1439)||
+      !(body.morningStartMinute<body.morningEndMinute&&body.morningEndMinute<=body.afternoonStartMinute&&body.afternoonStartMinute<body.afternoonEndMinute)) {
+      throw new BadRequestException("工作时段顺序无效：上午开始 < 上午结束 <= 下午开始 < 下午结束，所有字段须在 0 至 1439 分钟之间");
+    }
+    const result=await this.prisma.leavePolicy.upsert({where:{organizationId:orgId},create:{organizationId:orgId,...body},update:body});
+    await this.prisma.auditLog.create({data:{actorId,action:"LEAVE_POLICY_UPDATED",entityType:"Organization",entityId:orgId,detail:body}});
+    return result;
   }
   async getAttendancePolicy(orgId:string) {
     return (await this.prisma.attendancePolicy.findUnique({where:{organizationId:orgId}})) || DEFAULT_OVERTIME_POLICY;

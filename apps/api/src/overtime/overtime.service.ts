@@ -59,6 +59,10 @@ export class OvertimeService {
     if(item.status!=="PENDING") throw new BadRequestException("只有审批中的申请可以撤回");
     return this.prisma.$transaction(async tx=>{
       await this.engine.withdraw(tx,BusinessType.OVERTIME,id);
+      const current=await tx.overtimeApplication.findUnique({where:{id}});
+      if(!current||current.employeeId!==employeeId) throw new NotFoundException("加班申请不存在");
+      if(current.status!=="PENDING") throw new BadRequestException("申请已被审批，不能撤回");
+      await tx.auditLog.create({data:{actorId:employeeId,action:"OVERTIME_WITHDRAWN",entityType:"OvertimeApplication",entityId:id}});
       return tx.overtimeApplication.update({where:{id},data:{status:"WITHDRAWN"}});
     });
   }

@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { matchesWorkflowCondition } from "../src/workflow/conditions";
+test("evaluates numeric workflow branches",()=>{const c={expectedMinutes:240,dayType:"REST_DAY"};assert.equal(matchesWorkflowCondition(c,{field:"expectedMinutes",operator:"GTE",value:240}),true);assert.equal(matchesWorkflowCondition(c,{field:"expectedMinutes",operator:"GT",value:240}),false);assert.equal(matchesWorkflowCondition(c,{field:"expectedMinutes",operator:"LT",value:300}),true);});
+test("evaluates equality, inequality and set membership",()=>{const c={leaveType:"COMP_TIME",dayType:"HOLIDAY"};assert.equal(matchesWorkflowCondition(c,{field:"leaveType",value:"COMP_TIME"}),true);assert.equal(matchesWorkflowCondition(c,{field:"leaveType",operator:"NE",value:"ANNUAL"}),true);assert.equal(matchesWorkflowCondition(c,{field:"dayType",operator:"IN",value:["REST_DAY","HOLIDAY"]}),true);});
+test("missing fields and invalid numeric values do not match",()=>{assert.equal(matchesWorkflowCondition({},{field:"amount",operator:"GT",value:2}),false);assert.equal(matchesWorkflowCondition({amount:"not-a-number"},{field:"amount",operator:"GT",value:2}),false);});

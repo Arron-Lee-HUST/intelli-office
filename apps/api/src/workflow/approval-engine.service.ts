@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { BusinessType, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { matchesWorkflowCondition } from "./conditions";
 
 type Condition = { field: string; operator?: "EQ"|"NE"|"GT"|"GTE"|"LT"|"LTE"|"IN"; value: string|number|string[] };
 type WorkflowNode = {
@@ -203,19 +204,7 @@ export class ApprovalEngineService {
   }
 
   private matchesCondition(context: BusinessContext, condition: Condition): boolean {
-    const current = context[condition.field];
-    const expected = condition.value;
-    if (current === undefined || current === null) return false;
-    switch (condition.operator || "EQ") {
-      case "EQ": return String(current) === String(expected);
-      case "NE": return String(current) !== String(expected);
-      case "GT": return Number(current) > Number(expected);
-      case "GTE": return Number(current) >= Number(expected);
-      case "LT": return Number(current) < Number(expected);
-      case "LTE": return Number(current) <= Number(expected);
-      case "IN": return Array.isArray(expected) && expected.map(String).includes(String(current));
-      default: return false;
-    }
+    return matchesWorkflowCondition(context, condition);
   }
 
   private async getApplicantId(tx: Prisma.TransactionClient, type: BusinessType, id: string) {

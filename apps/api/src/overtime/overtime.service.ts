@@ -18,6 +18,7 @@ export class OvertimeService {
     return this.prisma.$transaction(async tx=>{
       const application=await tx.overtimeApplication.create({data:{employeeId,startAt,endAt,expectedMinutes,dayType:body.dayType||"WORKDAY",reason:body.reason,project:body.project,location:body.location}});
       await this.engine.start(tx,employee.organizationId,employeeId,BusinessType.OVERTIME,application.id);
+      await tx.auditLog.create({data:{actorId:employeeId,action:"OVERTIME_SUBMITTED",entityType:"OvertimeApplication",entityId:application.id,detail:{startAt,endAt,expectedMinutes,dayType:application.dayType}}});
       return application;
     });
   }
@@ -85,7 +86,11 @@ export class OvertimeService {
     if(type==="CHECK_OUT"&&!checkIn) throw new BadRequestException("请先完成开始签到");
     if(type==="CHECK_OUT"&&now.getTime()<=checkIn!.serverAt.getTime()) throw new BadRequestException("签退时间必须晚于签到时间");
     const saved=await this.photos.save(file,{employeeId,overtimeId:id,type,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,serverAt:now});
-    if(type==="CHECK_IN") return this.prisma.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});
+    if(type==="CHECK_IN") return this.prisma.$transaction(async tx=>{
+      const punch=await tx.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});
+      await tx.auditLog.create({data:{actorId:employeeId,action:"OVERTIME_CHECK_IN",entityType:"OvertimeApplication",entityId:id,detail:{punchId:punch.id,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters}}});
+      return punch;
+    });
     const multiplier= item.dayType==="HOLIDAY"?(policy?.holidayMultiplier??2):item.dayType==="REST_DAY"?(policy?.restDayMultiplier??1.5):(policy?.workdayMultiplier??1);
     const result=calculateOvertimeMinutes({
       checkInAt:checkIn!.serverAt,checkOutAt:now,approvedStartAt:item.startAt,approvedEndAt:item.endAt,
@@ -94,6 +99,7 @@ export class OvertimeService {
     });
     return this.prisma.$transaction(async tx=>{
       const punch=await tx.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});
+      await tx.auditLog.create({data:{actorId:employeeId,action:"OVERTIME_CHECK_OUT",entityType:"OvertimeApplication",entityId:id,detail:{punchId:punch.id,serverAt:now,rawMinutes:result.rawMinutes,actualMinutes:result.actualMinutes,creditedMinutes:result.creditedMinutes,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters}}});
       await tx.overtimeApplication.update({where:{id},data:{status:result.creditedMinutes>0?"COMPLETED":"REVIEW_REQUIRED",rawMinutes:result.rawMinutes,actualMinutes:result.actualMinutes,creditedMinutes:result.creditedMinutes}});
       if(result.creditedMinutes>0) {
         const expiresAt=policy?.compTimeValidityDays?new Date(now.getTime()+policy.compTimeValidityDays*86400000):null;
@@ -112,6 +118,8 @@ export class OvertimeService {
     const manager=punch.overtime.employee.managerId===actorId;
     const departmentManager=punch.overtime.employee.department.managerEmployeeId===actorId;
     if(!owner&&!manager&&!departmentManager&&!admin) throw new ForbiddenException("无权查看此考勤照片");
-    return this.photos.read(punch.watermarkedPhotoKey);
+    const image=await this.photos.read(punch.watermarkedPhotoKey);
+    await this.prisma.auditLog.create({data:{actorId,action:"ATTENDANCE_PHOTO_VIEWED",entityType:"AttendancePunch",entityId:punch.id,detail:{overtimeId,punchId}}});
+    return image;
   }
 }

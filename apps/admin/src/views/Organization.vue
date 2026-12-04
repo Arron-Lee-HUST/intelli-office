@@ -4,14 +4,30 @@ import {api} from "../api";
 const departments=ref<any[]>([]),employees=ref<any[]>([]),dialog=ref(false),deptDialog=ref(false),saving=ref(false),error=ref("");
 const deptForm=ref({name:"",parentId:"",managerEmployeeId:""});
 const form=ref({employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""});
-async function refresh(){try{const [d,e]=await Promise.all([api.get("/organization/departments"),api.get("/organization/employees")]);departments.value=d.data;employees.value=e.data;}catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}}
+const policy=ref<any>({minAccuracyMeters:100,geofenceEnabled:false,geofenceLatitude:null,geofenceLongitude:null,geofenceRadiusMeters:null,earlyCheckInMinutes:30,breakDeductionMinutes:0,roundingUnitMinutes:1,workdayMultiplier:1,restDayMultiplier:1.5,holidayMultiplier:2,compTimeValidityDays:null});
+async function refresh(){
+  try{
+    const [d,e,p]=await Promise.all([api.get("/organization/departments"),api.get("/organization/employees"),api.get("/organization/overtime-policy")]);
+    departments.value=d.data;employees.value=e.data;policy.value=p.data;
+  }catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}
+}
+async function savePolicy(){
+  saving.value=true;error.value="";
+  try{
+    const payload={...policy.value,compTimeValidityDays:policy.value.compTimeValidityDays===0?null:policy.value.compTimeValidityDays};
+    const result=await api.put("/organization/overtime-policy",payload);
+    policy.value=result.data;
+    error.value="考勤规则已保存";
+  }catch(e:any){error.value=e?.response?.data?.message||"规则保存失败";}
+  finally{saving.value=false;}
+}
 async function createEmployee(){saving.value=true;error.value="";try{await api.post("/organization/employees",form.value);dialog.value=false;form.value={employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"创建失败";}finally{saving.value=false;}}
 async function createDepartment(){try{await api.post("/organization/departments",{name:deptForm.value.name,parentId:deptForm.value.parentId||undefined,managerEmployeeId:deptForm.value.managerEmployeeId||undefined});deptDialog.value=false;deptForm.value={name:"",parentId:"",managerEmployeeId:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"新增部门失败";}}
 async function changeStatus(row:any){try{await api.patch("/organization/employees/"+row.id+"/status",{status:row.status==="ACTIVE"?"DISABLED":"ACTIVE"});await refresh();}catch(e:any){error.value=e?.response?.data?.message||"操作失败";}}
 onMounted(refresh);
 </script>
 <template>
-<div class="page-head"><div><h1>组织与人员</h1><div class="muted">组织、部门负责人、员工和直属主管关系</div></div><div><el-button @click="deptDialog=true">新增部门</el-button><el-button type="primary" @click="dialog=true">新增员工</el-button></div></div>
+<div class="page-head"><div><h1>组织与人员</h1><div class="muted">组织、部门负责人、员工和考勤规则</div></div><div><el-button @click="deptDialog=true">新增部门</el-button><el-button type="primary" @click="dialog=true">新增员工</el-button></div></div>
 <p class="muted">{{error}}</p>
 <div class="grid-2">
   <div class="panel"><div class="panel-title">部门列表</div>
@@ -22,6 +38,30 @@ onMounted(refresh);
     <tr v-for="e in employees" :key="e.id"><td>{{e.employeeNo}}</td><td>{{e.name}}</td><td>{{e.department?.name}}</td><td>{{e.manager?.name||"未设置"}}</td><td>{{e.status}}</td><td><el-button size="small" @click="changeStatus(e)">{{e.status==="ACTIVE"?"停用":"启用"}}</el-button></td></tr>
     <tr v-if="!employees.length"><td colspan="6" class="empty">暂无员工</td></tr>
   </tbody></table></div>
+</div>
+<div class="panel" style="margin-top:18px">
+  <div class="page-head" style="margin-bottom:12px"><div><div class="panel-title" style="margin-bottom:4px">加班考勤与额度规则</div><div class="muted">由 HR 配置；倍率和额度有效期应与企业制度保持一致</div></div><el-button type="primary" :loading="saving" @click="savePolicy">保存规则</el-button></div>
+  <div class="grid-2">
+    <el-form label-position="top">
+      <el-form-item label="定位精度上限（米）"><el-input-number v-model="policy.minAccuracyMeters" :min="1" :max="1000"/></el-form-item>
+      <el-form-item label="提前签到分钟数"><el-input-number v-model="policy.earlyCheckInMinutes" :min="0" :max="240"/></el-form-item>
+      <el-form-item label="固定休息扣除（分钟）"><el-input-number v-model="policy.breakDeductionMinutes" :min="0" :max="600"/></el-form-item>
+      <el-form-item label="加班时长取整单位（分钟）"><el-input-number v-model="policy.roundingUnitMinutes" :min="1" :max="240"/></el-form-item>
+      <el-form-item label="调休额度有效期（天，0 表示不过期）"><el-input-number :model-value="policy.compTimeValidityDays??0" :min="0" :max="3650" @update:model-value="v=>policy.compTimeValidityDays=v===0?null:v"/></el-form-item>
+    </el-form>
+    <el-form label-position="top">
+      <el-form-item label="工作日倍率"><el-input-number v-model="policy.workdayMultiplier" :min="0.1" :max="5" :step="0.1"/></el-form-item>
+      <el-form-item label="休息日倍率"><el-input-number v-model="policy.restDayMultiplier" :min="0.1" :max="5" :step="0.1"/></el-form-item>
+      <el-form-item label="节假日倍率"><el-input-number v-model="policy.holidayMultiplier" :min="0.1" :max="5" :step="0.1"/></el-form-item>
+      <el-form-item label="启用办公地点圆形围栏"><el-switch v-model="policy.geofenceEnabled"/></el-form-item>
+      <template v-if="policy.geofenceEnabled">
+        <el-form-item label="围栏中心纬度"><el-input-number v-model="policy.geofenceLatitude" :precision="6" :step="0.0001"/></el-form-item>
+        <el-form-item label="围栏中心经度"><el-input-number v-model="policy.geofenceLongitude" :precision="6" :step="0.0001"/></el-form-item>
+        <el-form-item label="围栏半径（米）"><el-input-number v-model="policy.geofenceRadiusMeters" :min="20" :max="10000"/></el-form-item>
+      </template>
+    </el-form>
+  </div>
+  <p class="muted">定位围栏目前采用圆形中心点与半径；默认关闭。加班倍率只影响调休入账分钟，不代表工资或法定加班费计算。</p>
 </div>
 <el-dialog v-model="deptDialog" title="新增部门" width="460px">
   <el-form label-position="top"><el-form-item label="部门名称"><el-input v-model="deptForm.name"/></el-form-item>

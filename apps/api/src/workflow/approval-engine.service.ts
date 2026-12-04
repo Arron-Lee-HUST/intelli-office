@@ -85,27 +85,37 @@ export class ApprovalEngineService {
       if (!activeNode) throw new BadRequestException("审批节点快照无效");
 
       await tx.approvalTask.update({ where: { id: taskId }, data: { status: decision === "APPROVE" ? "APPROVED" : "REJECTED", comment, actedAt: new Date() } });
-      let shouldAdvance = decision === "REJECT";
-      if (decision === "APPROVE") {
-        if (activeNode.mode === "ANY") {
-          await tx.approvalTask.updateMany({ where: { instanceId: task.instanceId, nodeIndex: task.nodeIndex, status: "PENDING" }, data: { status: "CANCELLED" } });
-          shouldAdvance = true;
-        } else if (activeNode.mode === "ALL") {
-          const pending = await tx.approvalTask.count({ where: { instanceId: task.instanceId, nodeIndex: task.nodeIndex, status: "PENDING" } });
-          shouldAdvance = pending === 0;
+      let shouldAdvance = true;
+      let shouldReject = false;
+      const currentNodeTasks = { instanceId: task.instanceId, nodeIndex: task.nodeIndex, status: "PENDING" as const };
+
+      if (activeNode.mode === "ANY") {
+        if (decision === "APPROVE") {
+          await tx.approvalTask.updateMany({ where: currentNodeTasks, data: { status: "CANCELLED" } });
         } else {
-          shouldAdvance = true;
+          const pending = await tx.approvalTask.count({ where: currentNodeTasks });
+          shouldAdvance = pending === 0;
+          shouldReject = shouldAdvance;
+        }
+      } else if (activeNode.mode === "ALL") {
+        if (decision === "REJECT") {
+          await tx.approvalTask.updateMany({ where: currentNodeTasks, data: { status: "CANCELLED" } });
+          shouldReject = true;
+        } else {
+          const pending = await tx.approvalTask.count({ where: currentNodeTasks });
+          shouldAdvance = pending === 0;
         }
       } else {
-        await tx.approvalTask.updateMany({ where: { instanceId: task.instanceId, status: "PENDING" }, data: { status: "CANCELLED" } });
+        shouldReject = decision === "REJECT";
       }
 
       if (!shouldAdvance) {
-        await tx.auditLog.create({ data: { actorId, action: "WORKFLOW_APPROVE", entityType: task.instance.businessType, entityId: task.instance.businessId, detail: { taskId, comment, waitingForOtherApprovers: true } } });
+        await tx.auditLog.create({ data: { actorId, action: "WORKFLOW_REJECTION_PENDING", entityType: task.instance.businessType, entityId: task.instance.businessId, detail: { taskId, comment, mode: activeNode.mode, waitingForOtherApprovers: true } } });
         return { success: true, decision, waitingForOtherApprovers: true };
       }
 
-      if (decision === "REJECT") {
+      if (shouldReject) {
+        await tx.approvalTask.updateMany({ where: { instanceId: task.instanceId, status: "PENDING" }, data: { status: "CANCELLED" } });
         await tx.workflowInstance.update({ where: { id: task.instanceId }, data: { status: "REJECTED", completedAt: new Date() } });
         await this.updateBusinessStatus(tx, task.instance.businessType, task.instance.businessId, "REJECTED", comment);
         if (task.instance.businessType === "LEAVE") await this.releaseLeaveAllocations(tx, task.instance.businessId);

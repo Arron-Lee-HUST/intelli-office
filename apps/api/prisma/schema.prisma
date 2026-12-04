@@ -69,14 +69,6 @@ enum NotificationDeliveryStatus {
   SKIPPED
 }
 
-enum NotificationDeliveryStatus {
-  PENDING
-  PROCESSING
-  SENT
-  FAILED
-  SKIPPED
-}
-
 enum OvertimeDayType {
   WORKDAY
   REST_DAY
@@ -340,40 +332,6 @@ model CompTimeLedger {
 
   @@index([employeeId, createdAt])
   @@index([lotId, createdAt])
-}
-
-model Notification {
-  id           String       @id @default(cuid())
-  employeeId   String
-  type         String
-  title        String
-  content      String
-  businessType BusinessType?
-  businessId   String?
-  metadata     Json?
-  readAt       DateTime?
-  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  deliveries   NotificationDelivery[]
-  createdAt    DateTime     @default(now())
-
-  @@index([employeeId, readAt, createdAt])
-  @@index([businessType, businessId])
-}
-
-model NotificationDelivery {
-  id             String                     @id @default(cuid())
-  notificationId String
-  status         NotificationDeliveryStatus @default(PENDING)
-  attempts       Int                        @default(0)
-  nextAttemptAt  DateTime                   @default(now())
-  processingAt   DateTime?
-  sentAt         DateTime?
-  lastError      String?
-  notification   Notification               @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime                   @default(now())
-  updatedAt      DateTime                   @updatedAt
-
-  @@index([status, nextAttemptAt, createdAt])
 }
 
 model Notification {

@@ -58,6 +58,19 @@ export class ApprovalEngineService {
     }));
   }
 
+  async actForBusiness(type: BusinessType, businessId: string, taskId: string|undefined, actorId: string, decision: "APPROVE"|"REJECT", comment: string) {
+    const instance = await this.prisma.workflowInstance.findFirst({
+      where: { businessType: type, businessId, status: "PENDING" },
+      include: { tasks: { where: { status: "PENDING" } } }
+    });
+    if (!instance) throw new NotFoundException("未找到待审批流程");
+    const task = taskId
+      ? instance.tasks.find(item => item.id === taskId)
+      : instance.tasks.find(item => item.assigneeId === actorId);
+    if (!task) throw new ForbiddenException("当前账号没有此申请的待办审批任务");
+    return this.actTask(task.id, actorId, decision, comment);
+  }
+
   async actTask(taskId: string, actorId: string, decision: "APPROVE"|"REJECT", comment: string) {
     if (decision === "REJECT" && !comment.trim()) throw new BadRequestException("驳回时必须填写原因");
     return this.prisma.$transaction(async tx => {

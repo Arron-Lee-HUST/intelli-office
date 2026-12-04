@@ -23,7 +23,10 @@ export class OrganizationService {
     return build(null);
   }
   listDepartments(orgId:string) { return this.prisma.department.findMany({where:{organizationId:orgId},orderBy:{name:"asc"}}); }
-  listEmployees(orgId:string) { return this.prisma.employee.findMany({where:{organizationId:orgId},select:{id:true,organizationId:true,departmentId:true,managerId:true,employeeNo:true,name:true,email:true,phone:true,status:true,createdAt:true,updatedAt:true,department:true,manager:{select:{id:true,name:true,employeeNo:true}},roles:{include:{role:true}}},orderBy:{employeeNo:"asc"}}); }
+  async listEmployees(actorId:string,orgId:string) {
+    await this.assertHr(actorId,orgId);
+    return this.prisma.employee.findMany({where:{organizationId:orgId},select:{id:true,organizationId:true,departmentId:true,managerId:true,employeeNo:true,name:true,email:true,phone:true,status:true,createdAt:true,updatedAt:true,department:true,manager:{select:{id:true,name:true,employeeNo:true}},roles:{include:{role:true}}},orderBy:{employeeNo:"asc"}});
+  }
   async getAttendancePolicy(orgId:string) {
     return (await this.prisma.attendancePolicy.findUnique({where:{organizationId:orgId}})) || DEFAULT_OVERTIME_POLICY;
   }
@@ -54,16 +57,53 @@ export class OrganizationService {
       const role=await tx.role.upsert({where:{name:"EMPLOYEE"},update:{},create:{name:"EMPLOYEE",description:"普通员工"}});
       await tx.employeeRole.create({data:{employeeId:employee.id,roleId:role.id}});
       await tx.auditLog.create({data:{actorId,action:"EMPLOYEE_CREATED",entityType:"Employee",entityId:employee.id,detail:{employeeNo:body.employeeNo,email:body.email}}});
-      return employee;
+      const {passwordHash: _passwordHash, ...safeEmployee} = employee;
+      return safeEmployee;
     });
   }
   async updateEmployeeStatus(actorId:string,orgId:string,id:string,status:EmployeeStatus) {
     await this.assertHr(actorId,orgId);
     const employee=await this.prisma.employee.findFirst({where:{id,organizationId:orgId}});
     if(!employee) throw new NotFoundException("员工不存在");
-    const result=await this.prisma.employee.update({where:{id},data:{status}});
+    const result=await this.prisma.employee.update({where:{id},data:{status},select:{id:true,organizationId:true,departmentId:true,managerId:true,employeeNo:true,name:true,email:true,phone:true,status:true,createdAt:true,updatedAt:true}});
     await this.prisma.auditLog.create({data:{actorId,action:"EMPLOYEE_STATUS_CHANGED",entityType:"Employee",entityId:id,detail:{from:employee.status,to:status}}});
     return result;
+  }
+  async listRoles(actorId:string,orgId:string) {
+    await this.assertHr(actorId,orgId);
+    return this.prisma.role.findMany({include:{_count:{select:{employees:true}}},orderBy:{name:"asc"}});
+  }
+  async createRole(actorId:string,orgId:string,body:{name:string;description?:string}) {
+    await this.assertHr(actorId,orgId);
+    const name=body.name.trim().toUpperCase();
+    if(!/^[A-Z][A-Z0-9_]{1,31}$/.test(name)) throw new BadRequestException("角色编码仅允许 2-32 位大写字母、数字和下划线");
+    const role=await this.prisma.role.create({data:{name,description:body.description}});
+    await this.prisma.auditLog.create({data:{actorId,action:"ROLE_CREATED",entityType:"Role",entityId:role.id,detail:{name}}});
+    return role;
+  }
+  async updateEmployeeRoles(actorId:string,orgId:string,employeeId:string,roleIds:string[]) {
+    await this.assertHr(actorId,orgId);
+    const employee=await this.prisma.employee.findFirst({where:{id:employeeId,organizationId:orgId}});
+    if(!employee) throw new NotFoundException("员工不存在");
+    const defaultRole=await this.prisma.role.upsert({where:{name:"EMPLOYEE"},update:{},create:{name:"EMPLOYEE",description:"普通员工"}});
+    const uniqueIds=[...new Set([...roleIds,defaultRole.id])];
+    const valid=await this.prisma.role.findMany({where:{id:{in:uniqueIds}},select:{id:true}});
+    if(valid.length!==uniqueIds.length) throw new BadRequestException("包含不存在的角色");
+    return this.prisma.$transaction(async tx=>{
+      await tx.employeeRole.deleteMany({where:{employeeId}});
+      await tx.employeeRole.createMany({data:uniqueIds.map(roleId=>({employeeId,roleId}))});
+      await tx.auditLog.create({data:{actorId,action:"EMPLOYEE_ROLES_UPDATED",entityType:"Employee",entityId:employeeId,detail:{roleIds:uniqueIds}}});
+      return tx.employee.findUnique({where:{id:employeeId},select:{id:true,employeeNo:true,name:true,roles:{include:{role:true}}}});
+    });
+  }
+  async listAuditLogs(actorId:string,orgId:string) {
+    await this.assertHr(actorId,orgId);
+    const people=await this.prisma.employee.findMany({where:{organizationId:orgId},select:{id:true}});
+    const actorIds=people.map(item=>item.id);
+    return this.prisma.auditLog.findMany({
+      where:{OR:[{actorId:{in:actorIds}},{entityType:"Organization",entityId:orgId}]},
+      orderBy:{createdAt:"desc"},take:300
+    });
   }
   private async assertHr(actorId:string,orgId:string) {
     const employee=await this.prisma.employee.findFirst({where:{id:actorId,organizationId:orgId},include:{roles:{include:{role:true}}}});

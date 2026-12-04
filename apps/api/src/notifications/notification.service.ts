@@ -93,7 +93,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
           { status: "PENDING", nextAttemptAt: { lte: now } },
           { status: "PROCESSING", processingAt: { lt: reclaimBefore } }
         ] },
-        include: { notification: { include: { employee: { select: { id: true, wechatOpenId: true, wechatSubscribeGrantedAt: true } } } },
+        include: { notification: { include: { employee: { select: { id: true, wechatOpenId: true, wechatSubscribeGrantedAt: true } } } } },
         orderBy: { createdAt: "asc" }, take: 20
       });
       for (const row of rows) {

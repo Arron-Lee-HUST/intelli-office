@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from "@nestjs/common";
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import { IsBoolean, IsEmail, IsEnum, IsNumber, IsOptional, IsString, MinLength } from "class-validator";
 import { EmployeeStatus } from "@prisma/client";
 import { CurrentEmployee } from "../common/current-employee.decorator";
@@ -11,16 +11,16 @@ class StatusDto { @IsEnum(EmployeeStatus) status!:EmployeeStatus; }
 class AttendancePolicyDto {
   @Type(()=>Number) @IsNumber() minAccuracyMeters!:number;
   @IsBoolean() geofenceEnabled!:boolean;
-  @IsOptional() @Type(()=>Number) @IsNumber() geofenceLatitude!:number|null;
-  @IsOptional() @Type(()=>Number) @IsNumber() geofenceLongitude!:number|null;
-  @IsOptional() @Type(()=>Number) @IsNumber() geofenceRadiusMeters!:number|null;
+  @IsOptional() @Transform(({value})=>value===null||value===""?null:Number(value)) @IsNumber() geofenceLatitude!:number|null;
+  @IsOptional() @Transform(({value})=>value===null||value===""?null:Number(value)) @IsNumber() geofenceLongitude!:number|null;
+  @IsOptional() @Transform(({value})=>value===null||value===""?null:Number(value)) @IsNumber() geofenceRadiusMeters!:number|null;
   @Type(()=>Number) @IsNumber() earlyCheckInMinutes!:number;
   @Type(()=>Number) @IsNumber() breakDeductionMinutes!:number;
   @Type(()=>Number) @IsNumber() roundingUnitMinutes!:number;
   @Type(()=>Number) @IsNumber() workdayMultiplier!:number;
   @Type(()=>Number) @IsNumber() restDayMultiplier!:number;
   @Type(()=>Number) @IsNumber() holidayMultiplier!:number;
-  @IsOptional() @Type(()=>Number) @IsNumber() compTimeValidityDays!:number|null;
+  @IsOptional() @Transform(({value})=>value===null||value===""?null:Number(value)) @IsNumber() compTimeValidityDays!:number|null;
 }
 @UseGuards(JwtAuthGuard)
 @Controller("organization")

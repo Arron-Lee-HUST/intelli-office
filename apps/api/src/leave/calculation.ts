@@ -1,4 +1,4 @@
-import { defaultOvertimeDayType, organizationLocalDateKey, resolveOvertimeDayType, OvertimeDayCategory } from "../overtime/calendar";
+import { organizationLocalDateKey, resolveOvertimeDayType, OvertimeDayCategory } from "../overtime/calendar";
 
 export type LeaveSchedule = {
   morningStartMinute: number;

@@ -33,7 +33,9 @@
 | GET/PUT | /organization/leave-policy | 查看/更新每日上午/下午请假工作时段（HR/管理员可更新） |
 | GET | /notifications, /notifications/unread-count | 消息列表和未读数 |
 | PATCH/POST | /notifications/:id/read, /notifications/read-all | 单条或全部标记已读 |
-| GET/POST | /notifications/wechat/config, /wechat/bind, /wechat/subscription | 查询微信订阅配置、绑定微信和登记一次性授权 |
+| GET | /notifications/wechat/config | 查询微信订阅模板是否已配置 |
+| POST | /notifications/wechat/bind | 使用微信 login code 绑定当前员工微信 |
+| POST | /notifications/wechat/subscription | 登记用户对订阅消息的一次性授权 |
 | GET | /organization/calendar | 查询当前组织工作日历 |
 | PUT | /organization/calendar | HR/管理员添加或更新特殊日期类别 |
 | DELETE | /organization/calendar/:date | HR/管理员删除某天日历设置 |

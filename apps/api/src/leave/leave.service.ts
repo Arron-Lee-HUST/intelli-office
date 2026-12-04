@@ -27,6 +27,7 @@ export class LeaveService {
         if(remaining>0) throw new BadRequestException("加班调休额度不足，可用额度不足");
       }
       await this.engine.start(tx,employee.organizationId,employeeId,BusinessType.LEAVE,leave.id);
+      await tx.auditLog.create({data:{actorId:employeeId,action:"LEAVE_SUBMITTED",entityType:"LeaveApplication",entityId:leave.id,detail:{leaveType:body.leaveType,requestedMinutes}}});
       return leave;
     });
   }

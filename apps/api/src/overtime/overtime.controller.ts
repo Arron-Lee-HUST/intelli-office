@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Param, Post, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Type } from "class-transformer";
-import { IsDateString, IsNumber, IsOptional, IsString, Min, MinLength } from "class-validator";
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min, MinLength } from "class-validator";
 import { memoryStorage } from "multer";
+import { OvertimeDayType } from "@prisma/client";
 import { CurrentEmployee } from "../common/current-employee.decorator";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { OvertimeService } from "./overtime.service";
-class CreateOvertimeDto { @IsDateString() startAt!:string; @IsDateString() endAt!:string; @IsString() reason!:string; @IsOptional() @IsString() project?:string; @IsOptional() @IsString() location?:string; }
+class CreateOvertimeDto { @IsDateString() startAt!:string; @IsDateString() endAt!:string; @IsString() reason!:string; @IsOptional() @IsString() project?:string; @IsOptional() @IsString() location?:string; @IsOptional() @IsEnum(OvertimeDayType) dayType?:OvertimeDayType; }
 class PunchDto { @Type(()=>Number) @IsNumber() latitude!:number; @Type(()=>Number) @IsNumber() longitude!:number; @Type(()=>Number) @IsNumber() @Min(0) accuracyMeters!:number; @IsOptional() @IsString() deviceInfo?:string; }
 class RejectDto { @IsString() @MinLength(2) comment!:string; }
 @UseGuards(JwtAuthGuard)

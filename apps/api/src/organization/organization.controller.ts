@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from "class-validator";
+import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from "@nestjs/common";
+import { Type } from "class-transformer";
+import { IsBoolean, IsEmail, IsEnum, IsNumber, IsOptional, IsString, MinLength } from "class-validator";
 import { EmployeeStatus } from "@prisma/client";
 import { CurrentEmployee } from "../common/current-employee.decorator";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
@@ -7,6 +8,20 @@ import { OrganizationService } from "./organization.service";
 class CreateDepartmentDto { @IsString() @MinLength(2) name!:string; @IsOptional() @IsString() parentId?:string; @IsOptional() @IsString() managerEmployeeId?:string; }
 class CreateEmployeeDto { @IsString() employeeNo!:string; @IsString() name!:string; @IsEmail() email!:string; @IsString() @MinLength(8) password!:string; @IsString() departmentId!:string; @IsOptional() @IsString() managerId?:string; @IsOptional() @IsString() phone?:string; }
 class StatusDto { @IsEnum(EmployeeStatus) status!:EmployeeStatus; }
+class AttendancePolicyDto {
+  @Type(()=>Number) @IsNumber() minAccuracyMeters!:number;
+  @IsBoolean() geofenceEnabled!:boolean;
+  @IsOptional() @Type(()=>Number) @IsNumber() geofenceLatitude!:number|null;
+  @IsOptional() @Type(()=>Number) @IsNumber() geofenceLongitude!:number|null;
+  @IsOptional() @Type(()=>Number) @IsNumber() geofenceRadiusMeters!:number|null;
+  @Type(()=>Number) @IsNumber() earlyCheckInMinutes!:number;
+  @Type(()=>Number) @IsNumber() breakDeductionMinutes!:number;
+  @Type(()=>Number) @IsNumber() roundingUnitMinutes!:number;
+  @Type(()=>Number) @IsNumber() workdayMultiplier!:number;
+  @Type(()=>Number) @IsNumber() restDayMultiplier!:number;
+  @Type(()=>Number) @IsNumber() holidayMultiplier!:number;
+  @IsOptional() @Type(()=>Number) @IsNumber() compTimeValidityDays!:number|null;
+}
 @UseGuards(JwtAuthGuard)
 @Controller("organization")
 export class OrganizationController {
@@ -14,6 +29,8 @@ export class OrganizationController {
   @Get("tree") tree(@CurrentEmployee() user:{organizationId:string}) { return this.service.departmentTree(user.organizationId); }
   @Get("departments") departments(@CurrentEmployee() user:{organizationId:string}) { return this.service.listDepartments(user.organizationId); }
   @Get("employees") employees(@CurrentEmployee() user:{organizationId:string}) { return this.service.listEmployees(user.organizationId); }
+  @Get("overtime-policy") policy(@CurrentEmployee() user:{organizationId:string}) { return this.service.getAttendancePolicy(user.organizationId); }
+  @Put("overtime-policy") updatePolicy(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:AttendancePolicyDto) { return this.service.updateAttendancePolicy(actor,user.organizationId,body as any); }
   @Post("departments") createDepartment(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:CreateDepartmentDto) { return this.service.createDepartment(actor,user.organizationId,body); }
   @Post("employees") createEmployee(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:CreateEmployeeDto) { return this.service.createEmployee(actor,user.organizationId,body); }
   @Patch("employees/:id/status") status(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Param("id") id:string,@Body() body:StatusDto) { return this.service.updateEmployeeStatus(actor,user.organizationId,id,body.status); }

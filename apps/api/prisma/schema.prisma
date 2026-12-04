@@ -5,45 +5,15 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-enum EmployeeStatus {
-  ACTIVE
-  DISABLED
-  RESIGNED
-}
-enum BusinessType {
-  OVERTIME
-  LEAVE
-}
-enum ApplicationStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  WITHDRAWN
-  COMPLETED
-  REVIEW_REQUIRED
-}
-enum PunchType {
-  CHECK_IN
-  CHECK_OUT
-}
-enum LeaveType {
-  ANNUAL
-  SICK
-  PERSONAL
-  COMP_TIME
-}
-enum AllocationStatus {
-  RESERVED
-  CONSUMED
-  RELEASED
-}
-enum CompTimeLedgerType {
-  CREDIT
-  RESERVE
-  RELEASE
-  DEBIT
-  ADJUST
-}
+enum EmployeeStatus { ACTIVE DISABLED RESIGNED }
+enum BusinessType { OVERTIME LEAVE }
+enum ApplicationStatus { PENDING APPROVED REJECTED WITHDRAWN COMPLETED REVIEW_REQUIRED }
+enum PunchType { CHECK_IN CHECK_OUT }
+enum LeaveType { ANNUAL SICK PERSONAL COMP_TIME }
+enum AllocationStatus { RESERVED CONSUMED RELEASED }
+enum CompTimeLedgerType { CREDIT RESERVE RELEASE DEBIT ADJUST }
+enum OvertimeDayType { WORKDAY REST_DAY HOLIDAY }
+
 model Organization {
   id String @id @default(cuid())
   name String
@@ -51,6 +21,7 @@ model Organization {
   departments Department[]
   employees Employee[]
   workflows WorkflowDefinition[]
+  attendancePolicy AttendancePolicy?
   createdAt DateTime @default(now())
 }
 model Department {
@@ -103,12 +74,32 @@ model EmployeeRole {
   role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
   @@id([employeeId, roleId])
 }
+model AttendancePolicy {
+  id String @id @default(cuid())
+  organizationId String @unique
+  minAccuracyMeters Float @default(100)
+  geofenceEnabled Boolean @default(false)
+  geofenceLatitude Float?
+  geofenceLongitude Float?
+  geofenceRadiusMeters Float?
+  earlyCheckInMinutes Int @default(30)
+  breakDeductionMinutes Int @default(0)
+  roundingUnitMinutes Int @default(1)
+  workdayMultiplier Float @default(1)
+  restDayMultiplier Float @default(1.5)
+  holidayMultiplier Float @default(2)
+  compTimeValidityDays Int?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+}
 model OvertimeApplication {
   id String @id @default(cuid())
   employeeId String
   startAt DateTime
   endAt DateTime
+  dayType OvertimeDayType @default(WORKDAY)
   expectedMinutes Int
+  rawMinutes Int?
   actualMinutes Int?
   creditedMinutes Int?
   reason String
@@ -216,6 +207,7 @@ model WorkflowInstance {
   currentNodeIndex Int @default(0)
   status ApplicationStatus @default(PENDING)
   tasks ApprovalTask[]
+  ccRecipients WorkflowCc[]
   createdAt DateTime @default(now())
   completedAt DateTime?
   @@index([businessType, businessId])
@@ -223,15 +215,28 @@ model WorkflowInstance {
 model ApprovalTask {
   id String @id @default(cuid())
   instanceId String
+  nodeIndex Int @default(0)
+  groupId String @default(cuid())
   nodeKey String
   nodeName String
   assigneeId String
+  delegatedFromId String?
   status String @default("PENDING")
   comment String?
   actedAt DateTime?
   instance WorkflowInstance @relation(fields: [instanceId], references: [id])
   createdAt DateTime @default(now())
   @@index([assigneeId, status, createdAt])
+  @@index([instanceId, nodeIndex, status])
+}
+model WorkflowCc {
+  id String @id @default(cuid())
+  instanceId String
+  employeeId String
+  createdAt DateTime @default(now())
+  instance WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  @@unique([instanceId, employeeId])
+  @@index([employeeId, createdAt])
 }
 model AuditLog {
   id String @id @default(cuid())

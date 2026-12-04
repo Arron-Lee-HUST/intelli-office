@@ -2,6 +2,12 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { EmployeeStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
+const DEFAULT_OVERTIME_POLICY = {
+  minAccuracyMeters: 100, geofenceEnabled: false, geofenceLatitude: null, geofenceLongitude: null,
+  geofenceRadiusMeters: null, earlyCheckInMinutes: 30, breakDeductionMinutes: 0,
+  roundingUnitMinutes: 1, workdayMultiplier: 1, restDayMultiplier: 1.5,
+  holidayMultiplier: 2, compTimeValidityDays: null
+};
 @Injectable()
 export class OrganizationService {
   constructor(private prisma:PrismaService) {}
@@ -11,7 +17,22 @@ export class OrganizationService {
     return build(null);
   }
   listDepartments(orgId:string) { return this.prisma.department.findMany({where:{organizationId:orgId},orderBy:{name:"asc"}}); }
-  listEmployees(orgId:string) { return this.prisma.employee.findMany({where:{organizationId:orgId},include:{department:true,manager:{select:{id:true,name:true,employeeNo:true}},roles:{include:{role:true}}},orderBy:{employeeNo:"asc"}}); }
+  listEmployees(orgId:string) { return this.prisma.employee.findMany({where:{organizationId:orgId},select:{id:true,organizationId:true,departmentId:true,managerId:true,employeeNo:true,name:true,email:true,phone:true,status:true,createdAt:true,updatedAt:true,department:true,manager:{select:{id:true,name:true,employeeNo:true}},roles:{include:{role:true}}},orderBy:{employeeNo:"asc"}}); }
+  async getAttendancePolicy(orgId:string) {
+    return (await this.prisma.attendancePolicy.findUnique({where:{organizationId:orgId}})) || DEFAULT_OVERTIME_POLICY;
+  }
+  async updateAttendancePolicy(actorId:string,orgId:string,body:typeof DEFAULT_OVERTIME_POLICY) {
+    await this.assertHr(actorId,orgId);
+    if(body.minAccuracyMeters<1||body.minAccuracyMeters>1000) throw new BadRequestException("定位精度阈值应在 1 至 1000 米之间");
+    if(body.roundingUnitMinutes<1||body.roundingUnitMinutes>240) throw new BadRequestException("取整单位应在 1 至 240 分钟之间");
+    if(body.breakDeductionMinutes<0||body.breakDeductionMinutes>600||body.earlyCheckInMinutes<0||body.earlyCheckInMinutes>240) throw new BadRequestException("考勤时间规则超出允许范围");
+    for(const value of [body.workdayMultiplier,body.restDayMultiplier,body.holidayMultiplier]) if(!Number.isFinite(value)||value<=0||value>5) throw new BadRequestException("加班倍率必须大于 0 且不超过 5");
+    if(body.compTimeValidityDays!==null&&(!Number.isInteger(body.compTimeValidityDays)||body.compTimeValidityDays<1||body.compTimeValidityDays>3650)) throw new BadRequestException("额度有效期必须在 1 至 3650 天之间");
+    if(body.geofenceEnabled&&(!Number.isFinite(body.geofenceLatitude)||Math.abs(body.geofenceLatitude!)>90||!Number.isFinite(body.geofenceLongitude)||Math.abs(body.geofenceLongitude!)>180||!Number.isFinite(body.geofenceRadiusMeters)||body.geofenceRadiusMeters!<20)) throw new BadRequestException("启用围栏时必须提供有效中心坐标和不少于 20 米的半径");
+    const result=await this.prisma.attendancePolicy.upsert({where:{organizationId:orgId},create:{organizationId:orgId,...body},update:body});
+    await this.prisma.auditLog.create({data:{actorId,action:"OVERTIME_POLICY_UPDATED",entityType:"Organization",entityId:orgId,detail:body}});
+    return result;
+  }
   async createDepartment(actorId:string,orgId:string,body:{name:string;parentId?:string;managerEmployeeId?:string}) {
     await this.assertHr(actorId,orgId);
     if(body.parentId&&!(await this.prisma.department.findFirst({where:{id:body.parentId,organizationId:orgId}}))) throw new BadRequestException("上级部门不属于当前组织");

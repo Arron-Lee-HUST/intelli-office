@@ -5,14 +5,50 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-enum EmployeeStatus { ACTIVE DISABLED RESIGNED }
-enum BusinessType { OVERTIME LEAVE }
-enum ApplicationStatus { PENDING APPROVED REJECTED WITHDRAWN COMPLETED REVIEW_REQUIRED }
-enum PunchType { CHECK_IN CHECK_OUT }
-enum LeaveType { ANNUAL SICK PERSONAL COMP_TIME }
-enum AllocationStatus { RESERVED CONSUMED RELEASED }
-enum CompTimeLedgerType { CREDIT RESERVE RELEASE DEBIT ADJUST }
-enum OvertimeDayType { WORKDAY REST_DAY HOLIDAY }
+enum EmployeeStatus {
+  ACTIVE
+  DISABLED
+  RESIGNED
+}
+enum BusinessType {
+  OVERTIME
+  LEAVE
+}
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  COMPLETED
+  REVIEW_REQUIRED
+}
+enum PunchType {
+  CHECK_IN
+  CHECK_OUT
+}
+enum LeaveType {
+  ANNUAL
+  SICK
+  PERSONAL
+  COMP_TIME
+}
+enum AllocationStatus {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+enum CompTimeLedgerType {
+  CREDIT
+  RESERVE
+  RELEASE
+  DEBIT
+  ADJUST
+}
+enum OvertimeDayType {
+  WORKDAY
+  REST_DAY
+  HOLIDAY
+}
 
 model Organization {
   id String @id @default(cuid())

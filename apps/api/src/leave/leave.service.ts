@@ -35,8 +35,20 @@ export class LeaveService {
     const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
     if(!actor) throw new ForbiddenException();
     const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    const where=admin?{employee:{is:{organizationId:orgId}}}:{employee:{is:{organizationId:orgId,managerId:actorId}}};
-    return this.prisma.leaveApplication.findMany({where,include:{employee:{include:{department:true}},allocations:true},orderBy:{createdAt:"desc"},take:500});
+    const where=admin
+      ? { employee: { is: { organizationId: orgId } } }
+      : { employee: { is: { organizationId: orgId, OR: [
+          { managerId: actorId },
+          { department: { is: { managerEmployeeId: actorId } } }
+        ] } } };
+    return this.prisma.leaveApplication.findMany({
+      where,
+      include: {
+        employee: { select: { id: true, name: true, employeeNo: true, department: { select: { id: true, name: true } } } },
+        allocations: true
+      },
+      orderBy: { createdAt: "desc" }, take: 500
+    });
   }
   balance(employeeId:string) {
     return this.prisma.compTimeLot.aggregate({where:{employeeId,OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},_sum:{totalMinutes:true,reservedMinutes:true,consumedMinutes:true}}).then(r=>{
@@ -49,7 +61,13 @@ export class LeaveService {
     const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
     if(!actor) throw new ForbiddenException();
     const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    const people=await this.prisma.employee.findMany({where:admin?{organizationId:orgId}:{organizationId:orgId,managerId:actorId},select:{id:true,name:true,employeeNo:true}});
+    const people=await this.prisma.employee.findMany({
+      where: admin ? { organizationId: orgId } : { organizationId: orgId, OR: [
+        { managerId: actorId },
+        { department: { is: { managerEmployeeId: actorId } } }
+      ] },
+      select: { id: true, name: true, employeeNo: true }
+    });
     const ids=people.map(p=>p.id);
     if(!ids.length) return [];
     const records=await this.prisma.compTimeLedger.findMany({where:{employeeId:{in:ids}},orderBy:{createdAt:"desc"},take:1000});

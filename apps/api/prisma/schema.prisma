@@ -1,19 +1,23 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
 enum EmployeeStatus {
   ACTIVE
   DISABLED
   RESIGNED
 }
+
 enum BusinessType {
   OVERTIME
   LEAVE
 }
+
 enum ApplicationStatus {
   PENDING
   APPROVED
@@ -22,21 +26,25 @@ enum ApplicationStatus {
   COMPLETED
   REVIEW_REQUIRED
 }
+
 enum PunchType {
   CHECK_IN
   CHECK_OUT
 }
+
 enum LeaveType {
   ANNUAL
   SICK
   PERSONAL
   COMP_TIME
 }
+
 enum AllocationStatus {
   RESERVED
   CONSUMED
   RELEASED
 }
+
 enum CompTimeLedgerType {
   CREDIT
   RESERVE
@@ -44,6 +52,7 @@ enum CompTimeLedgerType {
   DEBIT
   ADJUST
 }
+
 enum OvertimeDayType {
   WORKDAY
   REST_DAY
@@ -51,238 +60,268 @@ enum OvertimeDayType {
 }
 
 model Organization {
-  id String @id @default(cuid())
-  name String
-  timeZone String @default("Asia/Shanghai")
-  departments Department[]
-  employees Employee[]
-  workflows WorkflowDefinition[]
+  id               String             @id @default(cuid())
+  name             String
+  timeZone         String             @default("Asia/Shanghai")
+  departments      Department[]
+  employees        Employee[]
+  workflows        WorkflowDefinition[]
   attendancePolicy AttendancePolicy?
-  createdAt DateTime @default(now())
+  createdAt        DateTime           @default(now())
 }
+
 model Department {
-  id String @id @default(cuid())
-  organizationId String
-  name String
-  parentId String?
+  id                String       @id @default(cuid())
+  organizationId    String
+  name              String
+  parentId          String?
   managerEmployeeId String?
-  organization Organization @relation(fields: [organizationId], references: [id])
-  parent Department? @relation("DepartmentTree", fields: [parentId], references: [id])
-  children Department[] @relation("DepartmentTree")
-  employees Employee[]
-  createdAt DateTime @default(now())
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  parent            Department?  @relation("DepartmentTree", fields: [parentId], references: [id])
+  children          Department[] @relation("DepartmentTree")
+  employees         Employee[]
+  createdAt         DateTime     @default(now())
+
   @@unique([organizationId, name])
   @@index([organizationId, parentId])
 }
+
 model Employee {
-  id String @id @default(cuid())
+  id             String          @id @default(cuid())
   organizationId String
-  departmentId String
-  managerId String?
-  employeeNo String
-  name String
-  email String @unique
-  phone String?
-  passwordHash String
-  status EmployeeStatus @default(ACTIVE)
-  organization Organization @relation(fields: [organizationId], references: [id])
-  department Department @relation(fields: [departmentId], references: [id])
-  manager Employee? @relation("EmployeeManager", fields: [managerId], references: [id])
-  directReports Employee[] @relation("EmployeeManager")
-  roles EmployeeRole[]
-  overtime OvertimeApplication[]
-  leaves LeaveApplication[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  departmentId   String
+  managerId      String?
+  employeeNo     String
+  name           String
+  email          String          @unique
+  phone          String?
+  passwordHash   String
+  status         EmployeeStatus  @default(ACTIVE)
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  department     Department      @relation(fields: [departmentId], references: [id])
+  manager        Employee?       @relation("EmployeeManager", fields: [managerId], references: [id])
+  directReports  Employee[]      @relation("EmployeeManager")
+  roles          EmployeeRole[]
+  overtime       OvertimeApplication[]
+  leaves         LeaveApplication[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
   @@unique([organizationId, employeeNo])
   @@index([organizationId, departmentId, status])
 }
+
 model Role {
-  id String @id @default(cuid())
-  name String @unique
+  id          String          @id @default(cuid())
+  name        String          @unique
   description String?
-  employees EmployeeRole[]
+  employees   EmployeeRole[]
 }
+
 model EmployeeRole {
   employeeId String
-  roleId String
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  roleId     String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
   @@id([employeeId, roleId])
 }
+
 model AttendancePolicy {
-  id String @id @default(cuid())
-  organizationId String @unique
-  minAccuracyMeters Float @default(100)
-  geofenceEnabled Boolean @default(false)
-  geofenceLatitude Float?
-  geofenceLongitude Float?
-  geofenceRadiusMeters Float?
-  earlyCheckInMinutes Int @default(30)
-  breakDeductionMinutes Int @default(0)
-  roundingUnitMinutes Int @default(1)
-  workdayMultiplier Float @default(1)
-  restDayMultiplier Float @default(1.5)
-  holidayMultiplier Float @default(2)
-  compTimeValidityDays Int?
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  updatedAt DateTime @updatedAt
+  id                    String       @id @default(cuid())
+  organizationId        String       @unique
+  minAccuracyMeters     Float        @default(100)
+  geofenceEnabled       Boolean      @default(false)
+  geofenceLatitude      Float?
+  geofenceLongitude     Float?
+  geofenceRadiusMeters  Float?
+  earlyCheckInMinutes   Int          @default(30)
+  breakDeductionMinutes Int          @default(0)
+  roundingUnitMinutes   Int          @default(1)
+  workdayMultiplier     Float        @default(1)
+  restDayMultiplier     Float        @default(1.5)
+  holidayMultiplier     Float        @default(2)
+  compTimeValidityDays  Int?
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedAt             DateTime     @updatedAt
 }
+
 model OvertimeApplication {
-  id String @id @default(cuid())
-  employeeId String
-  startAt DateTime
-  endAt DateTime
-  dayType OvertimeDayType @default(WORKDAY)
+  id              String             @id @default(cuid())
+  employeeId      String
+  startAt         DateTime
+  endAt           DateTime
+  dayType         OvertimeDayType    @default(WORKDAY)
   expectedMinutes Int
-  rawMinutes Int?
-  actualMinutes Int?
+  rawMinutes      Int?
+  actualMinutes   Int?
   creditedMinutes Int?
-  reason String
-  project String?
-  location String?
-  status ApplicationStatus @default(PENDING)
+  reason          String
+  project         String?
+  location        String?
+  status          ApplicationStatus  @default(PENDING)
   approvalComment String?
-  employee Employee @relation(fields: [employeeId], references: [id])
-  punches AttendancePunch[]
-  compTimeLot CompTimeLot?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  employee        Employee           @relation(fields: [employeeId], references: [id])
+  punches         AttendancePunch[]
+  compTimeLot     CompTimeLot?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
   @@index([employeeId, status, startAt])
 }
+
 model AttendancePunch {
-  id String @id @default(cuid())
-  overtimeId String
-  employeeId String
-  type PunchType
-  serverAt DateTime @default(now())
-  latitude Float
-  longitude Float
-  accuracyMeters Float
-  originalPhotoKey String
+  id                  String              @id @default(cuid())
+  overtimeId          String
+  employeeId          String
+  type                PunchType
+  serverAt            DateTime            @default(now())
+  latitude            Float
+  longitude           Float
+  accuracyMeters      Float
+  originalPhotoKey    String
   watermarkedPhotoKey String
-  deviceInfo String?
-  overtime OvertimeApplication @relation(fields: [overtimeId], references: [id])
+  deviceInfo          String?
+  overtime            OvertimeApplication @relation(fields: [overtimeId], references: [id])
+
   @@unique([overtimeId, type])
   @@index([employeeId, serverAt])
 }
+
 model LeaveApplication {
-  id String @id @default(cuid())
-  employeeId String
-  leaveType LeaveType
-  startAt DateTime
-  endAt DateTime
+  id               String             @id @default(cuid())
+  employeeId       String
+  leaveType        LeaveType
+  startAt          DateTime
+  endAt            DateTime
   requestedMinutes Int
-  reason String
-  status ApplicationStatus @default(PENDING)
-  decisionComment String?
-  employee Employee @relation(fields: [employeeId], references: [id])
-  allocations CompTimeAllocation[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  reason           String
+  status           ApplicationStatus  @default(PENDING)
+  decisionComment  String?
+  employee         Employee           @relation(fields: [employeeId], references: [id])
+  allocations      CompTimeAllocation[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
   @@index([employeeId, status, startAt])
 }
+
 model CompTimeLot {
-  id String @id @default(cuid())
-  employeeId String
-  sourceOvertimeId String @unique
-  totalMinutes Int
-  reservedMinutes Int @default(0)
-  consumedMinutes Int @default(0)
-  expiresAt DateTime?
-  sourceOvertime OvertimeApplication @relation(fields: [sourceOvertimeId], references: [id])
-  allocations CompTimeAllocation[]
-  createdAt DateTime @default(now())
+  id               String                 @id @default(cuid())
+  employeeId       String
+  sourceOvertimeId String                 @unique
+  totalMinutes     Int
+  reservedMinutes  Int                    @default(0)
+  consumedMinutes  Int                    @default(0)
+  expiresAt        DateTime?
+  sourceOvertime   OvertimeApplication     @relation(fields: [sourceOvertimeId], references: [id])
+  allocations      CompTimeAllocation[]
+  createdAt        DateTime               @default(now())
+
   @@index([employeeId, expiresAt, createdAt])
 }
+
 model CompTimeAllocation {
-  id String @id @default(cuid())
-  leaveId String
-  lotId String
-  minutes Int
-  status AllocationStatus @default(RESERVED)
-  leave LeaveApplication @relation(fields: [leaveId], references: [id])
-  lot CompTimeLot @relation(fields: [lotId], references: [id])
-  createdAt DateTime @default(now())
+  id        String           @id @default(cuid())
+  leaveId   String
+  lotId     String
+  minutes   Int
+  status    AllocationStatus @default(RESERVED)
+  leave     LeaveApplication @relation(fields: [leaveId], references: [id])
+  lot       CompTimeLot      @relation(fields: [lotId], references: [id])
+  createdAt DateTime         @default(now())
+
   @@unique([leaveId, lotId])
   @@index([lotId, status])
 }
+
 model CompTimeLedger {
-  id String @id @default(cuid())
+  id         String              @id @default(cuid())
   employeeId String
-  lotId String
+  lotId      String
   overtimeId String?
-  leaveId String?
-  type CompTimeLedgerType
-  minutes Int
-  note String?
-  createdAt DateTime @default(now())
+  leaveId    String?
+  type       CompTimeLedgerType
+  minutes    Int
+  note       String?
+  createdAt  DateTime            @default(now())
+
   @@index([employeeId, createdAt])
   @@index([lotId, createdAt])
 }
+
 model WorkflowDefinition {
-  id String @id @default(cuid())
+  id             String       @id @default(cuid())
   organizationId String
-  businessType BusinessType
-  name String
-  version Int
-  nodes Json
-  enabled Boolean @default(false)
-  organization Organization @relation(fields: [organizationId], references: [id])
-  createdAt DateTime @default(now())
+  businessType   BusinessType
+  name           String
+  version        Int
+  nodes          Json
+  enabled        Boolean      @default(false)
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime     @default(now())
+
   @@unique([organizationId, businessType, version])
   @@index([organizationId, businessType, enabled])
 }
+
 model WorkflowInstance {
-  id String @id @default(cuid())
-  businessType BusinessType
-  businessId String
-  definitionId String?
+  id                String             @id @default(cuid())
+  businessType      BusinessType
+  businessId        String
+  definitionId      String?
   definitionVersion Int?
-  snapshot Json
-  currentNodeIndex Int @default(0)
-  status ApplicationStatus @default(PENDING)
-  tasks ApprovalTask[]
-  ccRecipients WorkflowCc[]
-  createdAt DateTime @default(now())
-  completedAt DateTime?
+  snapshot          Json
+  currentNodeIndex  Int                @default(0)
+  status            ApplicationStatus  @default(PENDING)
+  tasks             ApprovalTask[]
+  ccRecipients      WorkflowCc[]
+  createdAt         DateTime           @default(now())
+  completedAt       DateTime?
+
   @@index([businessType, businessId])
 }
+
 model ApprovalTask {
-  id String @id @default(cuid())
-  instanceId String
-  nodeIndex Int @default(0)
-  groupId String @default(cuid())
-  nodeKey String
-  nodeName String
-  assigneeId String
+  id              String   @id @default(cuid())
+  instanceId      String
+  nodeIndex       Int      @default(0)
+  groupId         String   @default(cuid())
+  nodeKey         String
+  nodeName        String
+  assigneeId      String
   delegatedFromId String?
-  status String @default("PENDING")
-  comment String?
-  actedAt DateTime?
-  instance WorkflowInstance @relation(fields: [instanceId], references: [id])
-  createdAt DateTime @default(now())
+  status          String   @default("PENDING")
+  comment         String?
+  actedAt         DateTime?
+  instance        WorkflowInstance @relation(fields: [instanceId], references: [id])
+  createdAt       DateTime @default(now())
+
   @@index([assigneeId, status, createdAt])
   @@index([instanceId, nodeIndex, status])
 }
+
 model WorkflowCc {
-  id String @id @default(cuid())
+  id         String           @id @default(cuid())
   instanceId String
   employeeId String
-  createdAt DateTime @default(now())
-  instance WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now())
+  instance   WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
   @@unique([instanceId, employeeId])
   @@index([employeeId, createdAt])
 }
+
 model AuditLog {
-  id String @id @default(cuid())
-  actorId String?
-  action String
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
   entityType String
-  entityId String
-  detail Json?
-  ipAddress String?
-  createdAt DateTime @default(now())
+  entityId   String
+  detail     Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
   @@index([entityType, entityId, createdAt])
   @@index([actorId, createdAt])
 }

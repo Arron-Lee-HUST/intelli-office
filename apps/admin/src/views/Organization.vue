@@ -11,13 +11,14 @@ const form=ref({employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmen
 const policy=ref<any>({minAccuracyMeters:100,geofenceEnabled:false,geofenceLatitude:null,geofenceLongitude:null,geofenceRadiusMeters:null,earlyCheckInMinutes:30,breakDeductionMinutes:0,roundingUnitMinutes:1,workdayMultiplier:1,restDayMultiplier:1.5,holidayMultiplier:2,compTimeValidityDays:null});
 async function refresh(){
   try{
-    const [d,e,p,r,a]=await Promise.all([
+    const [d,e,p,r,a,c]=await Promise.all([
       api.get("/organization/departments"),api.get("/organization/employees"),
       api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs"),api.get("/organization/calendar")
     ]);
     departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;calendarDays.value=c.data;
   }catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}
 }
+function setValidityDays(value:number|undefined){policy.value.compTimeValidityDays=!value?null:value;}
 async function savePolicy(){
   saving.value=true;error.value="";
   try{
@@ -115,7 +116,7 @@ onMounted(refresh);
       <el-form-item label="提前签到分钟数"><el-input-number v-model="policy.earlyCheckInMinutes" :min="0" :max="240"/></el-form-item>
       <el-form-item label="固定休息扣除（分钟）"><el-input-number v-model="policy.breakDeductionMinutes" :min="0" :max="600"/></el-form-item>
       <el-form-item label="加班时长取整单位（分钟）"><el-input-number v-model="policy.roundingUnitMinutes" :min="1" :max="240"/></el-form-item>
-      <el-form-item label="调休额度有效期（天，0 表示不过期）"><el-input-number :model-value="policy.compTimeValidityDays??0" :min="0" :max="3650" @update:model-value="v=>policy.compTimeValidityDays=v===0?null:v"/></el-form-item>
+      <el-form-item label="调休额度有效期（天，0 表示不过期）"><el-input-number :model-value="policy.compTimeValidityDays??0" :min="0" :max="3650" @update:model-value="setValidityDays"/></el-form-item>
     </el-form>
     <el-form label-position="top">
       <el-form-item label="工作日倍率"><el-input-number v-model="policy.workdayMultiplier" :min="0.1" :max="5" :step="0.1"/></el-form-item>

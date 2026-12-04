@@ -4,12 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ApprovalEngineService } from "../workflow/approval-engine.service";
 import { PhotoWatermarkService } from "./photo-watermark.service";
 import { calculateOvertimeMinutes, isWithinGeofence } from "./calculation";
-
-function dateKeyInTimeZone(date:Date,timeZone:string):string {
-  const parts=new Intl.DateTimeFormat("en-US",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
-  const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
-  return values.year+"-"+values.month+"-"+values.day;
-}
+import { organizationLocalDateKey, resolveOvertimeDayType } from "./calendar";
 @Injectable()
 export class OvertimeService {
   constructor(private prisma:PrismaService,private photos:PhotoWatermarkService,private engine:ApprovalEngineService) {}
@@ -21,13 +16,12 @@ export class OvertimeService {
     if(!employee) throw new NotFoundException("员工不存在");
     const timeZone=employee.organization.timeZone||"Asia/Shanghai";
     let startDateKey:string,endDateKey:string;
-    try { startDateKey=dateKeyInTimeZone(startAt,timeZone); endDateKey=dateKeyInTimeZone(endAt,timeZone); }
+    try { startDateKey=organizationLocalDateKey(startAt,timeZone); endDateKey=organizationLocalDateKey(endAt,timeZone); }
     catch { throw new BadRequestException("组织时区配置无效"); }
     if(startDateKey!==endDateKey) throw new BadRequestException("V1 暂不支持跨自然日加班，请按日期拆分申请");
     const date=new Date(startDateKey+"T00:00:00.000Z");
     const calendarDay=await this.prisma.workCalendarDay.findUnique({where:{organizationId_date:{organizationId:employee.organizationId,date}}});
-    const weekday=new Date(startDateKey+"T00:00:00.000Z").getUTCDay();
-    const dayType=calendarDay?.dayType||((weekday===0||weekday===6)?"REST_DAY":"WORKDAY");
+    const dayType=resolveOvertimeDayType(startDateKey,calendarDay?.dayType);
     const overlap=await this.prisma.overtimeApplication.findFirst({where:{employeeId,status:{in:["PENDING","APPROVED","REVIEW_REQUIRED"]},startAt:{lt:endAt},endAt:{gt:startAt}}});
     if(overlap) throw new BadRequestException("该时间段与已有加班申请重叠");
     return this.prisma.$transaction(async tx=>{

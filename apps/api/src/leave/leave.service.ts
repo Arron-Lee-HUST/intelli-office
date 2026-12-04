@@ -80,13 +80,17 @@ export class LeaveService {
     if(!leave||leave.employeeId!==employeeId) throw new NotFoundException("请假申请不存在");
     if(leave.status!=="PENDING") throw new BadRequestException("只有审批中的申请可以撤回");
     return this.prisma.$transaction(async tx=>{
+      await this.engine.withdraw(tx,BusinessType.LEAVE,id);
+      const current=await tx.leaveApplication.findUnique({where:{id}});
+      if(!current||current.employeeId!==employeeId) throw new NotFoundException("请假申请不存在");
+      if(current.status!=="PENDING") throw new BadRequestException("申请已被审批，不能撤回");
       const allocations=await tx.compTimeAllocation.findMany({where:{leaveId:id,status:"RESERVED"},include:{lot:true}});
       for(const a of allocations) {
         await tx.compTimeLot.update({where:{id:a.lotId},data:{reservedMinutes:{decrement:a.minutes}}});
         await tx.compTimeAllocation.update({where:{id:a.id},data:{status:"RELEASED"}});
         await tx.compTimeLedger.create({data:{employeeId,lotId:a.lotId,leaveId:id,type:"RELEASE",minutes:a.minutes,note:"员工撤回调休申请，释放冻结额度"}});
       }
-      await this.engine.withdraw(tx,BusinessType.LEAVE,id);
+      await tx.auditLog.create({data:{actorId:employeeId,action:"LEAVE_WITHDRAWN",entityType:"LeaveApplication",entityId:id,detail:{releasedAllocationCount:allocations.length}}});
       return tx.leaveApplication.update({where:{id},data:{status:"WITHDRAWN"}});
     });
   }

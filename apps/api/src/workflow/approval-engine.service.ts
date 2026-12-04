@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { BusinessType, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { matchesWorkflowCondition } from "./conditions";
+import { resolveNodeDecision } from "./approval-decision";
 
 type Condition = { field: string; operator?: "EQ"|"NE"|"GT"|"GTE"|"LT"|"LTE"|"IN"; value: string|number|string[] };
 type WorkflowNode = {
@@ -85,36 +86,19 @@ export class ApprovalEngineService {
       if (!activeNode) throw new BadRequestException("审批节点快照无效");
 
       await tx.approvalTask.update({ where: { id: taskId }, data: { status: decision === "APPROVE" ? "APPROVED" : "REJECTED", comment, actedAt: new Date() } });
-      let shouldAdvance = true;
-      let shouldReject = false;
       const currentNodeTasks = { instanceId: task.instanceId, nodeIndex: task.nodeIndex, status: "PENDING" as const };
-
-      if (activeNode.mode === "ANY") {
-        if (decision === "APPROVE") {
-          await tx.approvalTask.updateMany({ where: currentNodeTasks, data: { status: "CANCELLED" } });
-        } else {
-          const pending = await tx.approvalTask.count({ where: currentNodeTasks });
-          shouldAdvance = pending === 0;
-          shouldReject = shouldAdvance;
-        }
-      } else if (activeNode.mode === "ALL") {
-        if (decision === "REJECT") {
-          await tx.approvalTask.updateMany({ where: currentNodeTasks, data: { status: "CANCELLED" } });
-          shouldReject = true;
-        } else {
-          const pending = await tx.approvalTask.count({ where: currentNodeTasks });
-          shouldAdvance = pending === 0;
-        }
-      } else {
-        shouldReject = decision === "REJECT";
+      const pendingAfterAction = await tx.approvalTask.count({ where: currentNodeTasks });
+      const nodeDecision = resolveNodeDecision(activeNode.mode, decision, pendingAfterAction);
+      if (nodeDecision.cancelPending) {
+        await tx.approvalTask.updateMany({ where: currentNodeTasks, data: { status: "CANCELLED" } });
       }
 
-      if (!shouldAdvance) {
-        await tx.auditLog.create({ data: { actorId, action: "WORKFLOW_REJECTION_PENDING", entityType: task.instance.businessType, entityId: task.instance.businessId, detail: { taskId, comment, mode: activeNode.mode, waitingForOtherApprovers: true } } });
+      if (nodeDecision.waitingForOthers) {
+        await tx.auditLog.create({ data: { actorId, action: "WORKFLOW_NODE_WAITING", entityType: task.instance.businessType, entityId: task.instance.businessId, detail: { taskId, comment, mode: activeNode.mode, waitingForOtherApprovers: true } } });
         return { success: true, decision, waitingForOtherApprovers: true };
       }
 
-      if (shouldReject) {
+      if (nodeDecision.reject) {
         await tx.approvalTask.updateMany({ where: { instanceId: task.instanceId, status: "PENDING" }, data: { status: "CANCELLED" } });
         await tx.workflowInstance.update({ where: { id: task.instanceId }, data: { status: "REJECTED", completedAt: new Date() } });
         await this.updateBusinessStatus(tx, task.instance.businessType, task.instance.businessId, "REJECTED", comment);

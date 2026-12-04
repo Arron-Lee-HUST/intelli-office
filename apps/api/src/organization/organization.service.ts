@@ -46,7 +46,11 @@ export class OrganizationService {
     await this.assertHr(actorId,orgId);
     if(body.parentId&&!(await this.prisma.department.findFirst({where:{id:body.parentId,organizationId:orgId}}))) throw new BadRequestException("上级部门不属于当前组织");
     if(body.managerEmployeeId&&!(await this.prisma.employee.findFirst({where:{id:body.managerEmployeeId,organizationId:orgId,status:"ACTIVE"}}))) throw new BadRequestException("部门负责人不存在或已停用");
-    return this.prisma.department.create({data:{organizationId:orgId,name:body.name,parentId:body.parentId||undefined,managerEmployeeId:body.managerEmployeeId||undefined}});
+    return this.prisma.$transaction(async tx=>{
+      const department=await tx.department.create({data:{organizationId:orgId,name:body.name,parentId:body.parentId||undefined,managerEmployeeId:body.managerEmployeeId||undefined}});
+      await tx.auditLog.create({data:{actorId,action:"DEPARTMENT_CREATED",entityType:"Department",entityId:department.id,detail:{name:department.name,parentId:department.parentId,managerEmployeeId:department.managerEmployeeId}}});
+      return department;
+    });
   }
   async createEmployee(actorId:string,orgId:string,body:{employeeNo:string;name:string;email:string;password:string;departmentId:string;managerId?:string;phone?:string}) {
     await this.assertHr(actorId,orgId);

@@ -20,7 +20,20 @@ async function refresh(){
 async function savePolicy(){
   saving.value=true;error.value="";
   try{
-    const payload={...policy.value,compTimeValidityDays:policy.value.compTimeValidityDays===0?null:policy.value.compTimeValidityDays};
+    const payload={
+      minAccuracyMeters:Number(policy.value.minAccuracyMeters),
+      geofenceEnabled:Boolean(policy.value.geofenceEnabled),
+      geofenceLatitude:policy.value.geofenceLatitude===null?null:Number(policy.value.geofenceLatitude),
+      geofenceLongitude:policy.value.geofenceLongitude===null?null:Number(policy.value.geofenceLongitude),
+      geofenceRadiusMeters:policy.value.geofenceRadiusMeters===null?null:Number(policy.value.geofenceRadiusMeters),
+      earlyCheckInMinutes:Number(policy.value.earlyCheckInMinutes),
+      breakDeductionMinutes:Number(policy.value.breakDeductionMinutes),
+      roundingUnitMinutes:Number(policy.value.roundingUnitMinutes),
+      workdayMultiplier:Number(policy.value.workdayMultiplier),
+      restDayMultiplier:Number(policy.value.restDayMultiplier),
+      holidayMultiplier:Number(policy.value.holidayMultiplier),
+      compTimeValidityDays:policy.value.compTimeValidityDays===null||policy.value.compTimeValidityDays===0?null:Number(policy.value.compTimeValidityDays)
+    };
     const result=await api.put("/organization/overtime-policy",payload);
     policy.value=result.data;
     error.value="考勤规则已保存";
@@ -89,13 +102,13 @@ onMounted(refresh);
       <el-form-item label="节假日倍率"><el-input-number v-model="policy.holidayMultiplier" :min="0.1" :max="5" :step="0.1"/></el-form-item>
       <el-form-item label="启用办公地点圆形围栏"><el-switch v-model="policy.geofenceEnabled"/></el-form-item>
       <template v-if="policy.geofenceEnabled">
-        <el-form-item label="围栏中心纬度"><el-input-number v-model="policy.geofenceLatitude" :precision="6" :step="0.0001"/></el-form-item>
-        <el-form-item label="围栏中心经度"><el-input-number v-model="policy.geofenceLongitude" :precision="6" :step="0.0001"/></el-form-item>
+        <el-form-item label="围栏中心纬度（GCJ-02）"><el-input-number v-model="policy.geofenceLatitude" :precision="6" :step="0.0001"/></el-form-item>
+        <el-form-item label="围栏中心经度（GCJ-02）"><el-input-number v-model="policy.geofenceLongitude" :precision="6" :step="0.0001"/></el-form-item>
         <el-form-item label="围栏半径（米）"><el-input-number v-model="policy.geofenceRadiusMeters" :min="20" :max="10000"/></el-form-item>
       </template>
     </el-form>
   </div>
-  <p class="muted">定位围栏目前采用圆形中心点与半径；默认关闭。加班倍率只影响调休入账分钟，不代表工资或法定加班费计算。</p>
+  <p class="muted">定位围栏目前采用圆形中心点与半径，坐标系为 GCJ-02；默认关闭。加班倍率只影响调休入账分钟，不代表工资或法定加班费计算。</p>
 </div>
 <el-dialog v-model="deptDialog" title="新增部门" width="460px">
   <el-form label-position="top"><el-form-item label="部门名称"><el-input v-model="deptForm.name"/></el-form-item>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {onMounted,ref} from "vue";
 import {api} from "../api";
-const departments=ref<any[]>([]),employees=ref<any[]>([]),roles=ref<any[]>([]),auditLogs=ref<any[]>([]);
-const dialog=ref(false),deptDialog=ref(false),roleDialog=ref(false),roleCreateDialog=ref(false),saving=ref(false),error=ref("");
+const departments=ref<any[]>([]),employees=ref<any[]>([]),roles=ref<any[]>([]),auditLogs=ref<any[]>([]),calendarDays=ref<any[]>([]);
+const dialog=ref(false),deptDialog=ref(false),roleDialog=ref(false),roleCreateDialog=ref(false),calendarDialog=ref(false),saving=ref(false),error=ref("");
 const selectedEmployee=ref<any>(null),selectedRoleIds=ref<string[]>([]);
 const roleForm=ref({name:"",description:""});
+const calendarForm=ref({date:"",dayType:"HOLIDAY",note:""});
 const deptForm=ref({name:"",parentId:"",managerEmployeeId:""});
 const form=ref({employeeNo:"",name:"",email:"",password:"ChangeMe!123",departmentId:"",managerId:"",phone:""});
 const policy=ref<any>({minAccuracyMeters:100,geofenceEnabled:false,geofenceLatitude:null,geofenceLongitude:null,geofenceRadiusMeters:null,earlyCheckInMinutes:30,breakDeductionMinutes:0,roundingUnitMinutes:1,workdayMultiplier:1,restDayMultiplier:1.5,holidayMultiplier:2,compTimeValidityDays:null});
@@ -12,9 +13,9 @@ async function refresh(){
   try{
     const [d,e,p,r,a]=await Promise.all([
       api.get("/organization/departments"),api.get("/organization/employees"),
-      api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs")
+      api.get("/organization/overtime-policy"),api.get("/organization/roles"),api.get("/organization/audit-logs"),api.get("/organization/calendar")
     ]);
-    departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;
+    departments.value=d.data;employees.value=e.data;policy.value=p.data;roles.value=r.data;auditLogs.value=a.data;calendarDays.value=c.data;
   }catch(e:any){departments.value=[];employees.value=[];error.value=e?.response?.data?.message||"加载失败";}
 }
 async function savePolicy(){
@@ -46,6 +47,8 @@ async function changeStatus(row:any){try{await api.patch("/organization/employee
 function openRoles(row:any){selectedEmployee.value=row;selectedRoleIds.value=(row.roles||[]).map((item:any)=>item.roleId);roleDialog.value=true;}
 async function saveRoles(){if(!selectedEmployee.value)return;saving.value=true;try{await api.patch("/organization/employees/"+selectedEmployee.value.id+"/roles",{roleIds:selectedRoleIds.value});roleDialog.value=false;await refresh();}catch(e:any){error.value=e?.response?.data?.message||"角色保存失败";}finally{saving.value=false;}}
 async function createRole(){saving.value=true;try{await api.post("/organization/roles",roleForm.value);roleCreateDialog.value=false;roleForm.value={name:"",description:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"创建角色失败";}finally{saving.value=false;}}
+async function saveCalendarDay(){saving.value=true;try{await api.put("/organization/calendar",calendarForm.value);calendarDialog.value=false;calendarForm.value={date:"",dayType:"HOLIDAY",note:""};await refresh();}catch(e:any){error.value=e?.response?.data?.message||"工作日历保存失败";}finally{saving.value=false;}}
+async function deleteCalendarDay(item:any){try{await api.delete("/organization/calendar/"+String(item.date).slice(0,10));await refresh();}catch(e:any){error.value=e?.response?.data?.message||"删除日历记录失败";}}
 onMounted(refresh);
 </script>
 <template>
@@ -85,6 +88,24 @@ onMounted(refresh);
 <el-dialog v-model="roleCreateDialog" title="新增角色" width="420px">
   <el-form label-position="top"><el-form-item label="角色编码（例如 HR）"><el-input v-model="roleForm.name"/></el-form-item><el-form-item label="角色描述"><el-input v-model="roleForm.description"/></el-form-item></el-form>
   <template #footer><el-button @click="roleCreateDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="createRole">创建</el-button></template>
+</el-dialog>
+<div class="panel" style="margin-top:18px">
+  <div class="page-head" style="margin-bottom:12px">
+    <div><div class="panel-title" style="margin-bottom:4px">组织工作日历</div><div class="muted">配置法定节假日、补班和特殊休息日；未配置时系统按组织时区自动识别周末</div></div>
+    <el-button type="primary" @click="calendarDialog=true">添加日期</el-button>
+  </div>
+  <div class="table-wrap"><table class="simple-table"><thead><tr><th>日期</th><th>日期类别</th><th>说明</th><th>操作</th></tr></thead><tbody>
+    <tr v-for="day in calendarDays" :key="day.id"><td>{{String(day.date).slice(0,10)}}</td><td>{{({WORKDAY:"工作日（补班）",REST_DAY:"休息日",HOLIDAY:"法定节假日"} as Record<string,string>)[day.dayType]||day.dayType}}</td><td>{{day.note||"—"}}</td><td><el-button size="small" type="danger" @click="deleteCalendarDay(day)">删除</el-button></td></tr>
+    <tr v-if="!calendarDays.length"><td colspan="4" class="empty">暂无特殊日期。周六/周日默认休息，其余默认工作日。</td></tr>
+  </tbody></table></div>
+</div>
+<el-dialog v-model="calendarDialog" title="添加/更新工作日历" width="460px">
+  <el-form label-position="top">
+    <el-form-item label="日期"><el-date-picker v-model="calendarForm.date" type="date" value-format="YYYY-MM-DD" style="width:100%"/></el-form-item>
+    <el-form-item label="日期类别"><el-select v-model="calendarForm.dayType" style="width:100%"><el-option label="工作日（补班）" value="WORKDAY"/><el-option label="休息日" value="REST_DAY"/><el-option label="法定节假日" value="HOLIDAY"/></el-select></el-form-item>
+    <el-form-item label="说明"><el-input v-model="calendarForm.note" placeholder="例如：国庆节、周末补班"/></el-form-item>
+  </el-form>
+  <template #footer><el-button @click="calendarDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="saveCalendarDay">保存日期</el-button></template>
 </el-dialog>
 <div class="panel" style="margin-top:18px">
   <div class="page-head" style="margin-bottom:12px"><div><div class="panel-title" style="margin-bottom:4px">加班考勤与额度规则</div><div class="muted">由 HR 配置；倍率和额度有效期应与企业制度保持一致</div></div><el-button type="primary" :loading="saving" @click="savePolicy">保存规则</el-button></div>

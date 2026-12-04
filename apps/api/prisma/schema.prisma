@@ -67,6 +67,7 @@ model Organization {
   employees        Employee[]
   workflows        WorkflowDefinition[]
   attendancePolicy AttendancePolicy?
+  calendarDays     WorkCalendarDay[]
   createdAt        DateTime           @default(now())
 }
 
@@ -144,6 +145,20 @@ model AttendancePolicy {
   compTimeValidityDays  Int?
   organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   updatedAt             DateTime     @updatedAt
+}
+
+model WorkCalendarDay {
+  id             String       @id @default(cuid())
+  organizationId String
+  date           DateTime     @db.Date
+  dayType        OvertimeDayType
+  note           String?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, date])
+  @@index([organizationId, date])
 }
 
 model OvertimeApplication {

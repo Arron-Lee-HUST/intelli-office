@@ -134,10 +134,14 @@ export class ApprovalEngineService {
   }
 
   async withdraw(tx: Prisma.TransactionClient, type: BusinessType, businessId: string) {
-    const instance = await tx.workflowInstance.findFirst({ where: { businessType: type, businessId, status: "PENDING" } });
-    if (!instance) return;
+    const found = await tx.workflowInstance.findFirst({ where: { businessType: type, businessId, status: "PENDING" } });
+    if (!found) return false;
+    await tx.$queryRawUnsafe('SELECT "id" FROM "WorkflowInstance" WHERE "id" = $1 FOR UPDATE', found.id);
+    const instance = await tx.workflowInstance.findFirst({ where: { id: found.id, status: "PENDING" } });
+    if (!instance) return false;
     await tx.approvalTask.updateMany({ where: { instanceId: instance.id, status: "PENDING" }, data: { status: "CANCELLED" } });
     await tx.workflowInstance.update({ where: { id: instance.id }, data: { status: "WITHDRAWN", completedAt: new Date() } });
+    return true;
   }
 
   private async activateNextNode(tx: Prisma.TransactionClient, instanceId: string, orgId: string, applicantId: string, type: BusinessType, businessId: string, nodes: WorkflowNode[], fromIndex: number): Promise<boolean> {

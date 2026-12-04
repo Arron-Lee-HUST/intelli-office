@@ -66,3 +66,21 @@ test("supports a custom schedule and validates its ordering", () => {
     schedule: { ...DEFAULT_LEAVE_SCHEDULE, afternoonStartMinute: 11 * 60 }
   }));
 });
+
+test("splits annual leave minutes by organization-local calendar year", () => {
+  const result = calculateLeaveMinutes({
+    startAt: new Date("2026-12-31T00:00:00+08:00"),
+    endAt: new Date("2027-01-01T23:59:00+08:00"),
+    timeZone: "Asia/Shanghai"
+  });
+  assert.equal(result.requestedMinutes, 960);
+  assert.deepEqual(result.minutesByYear, { "2026": 480, "2027": 480 });
+});
+
+test("rejects an interval that contains no configured working minutes", () => {
+  assert.throws(() => calculateLeaveMinutes({
+    startAt: new Date("2026-12-05T00:00:00+08:00"),
+    endAt: new Date("2026-12-06T23:59:00+08:00"),
+    timeZone: "Asia/Shanghai"
+  }), /没有可计入的工作时段/);
+});

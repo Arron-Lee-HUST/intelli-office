@@ -26,8 +26,20 @@ export class OvertimeService {
     const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
     if(!actor) throw new ForbiddenException();
     const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    const where=admin?{employee:{is:{organizationId:orgId}}}:{employee:{is:{organizationId:orgId,managerId:actorId}}};
-    return this.prisma.overtimeApplication.findMany({where,include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:500});
+    const where=admin
+      ? { employee: { is: { organizationId: orgId } } }
+      : { employee: { is: { organizationId: orgId, OR: [
+          { managerId: actorId },
+          { department: { is: { managerEmployeeId: actorId } } }
+        ] } } };
+    return this.prisma.overtimeApplication.findMany({
+      where,
+      include: {
+        employee: { select: { id: true, name: true, employeeNo: true, department: { select: { id: true, name: true } } } },
+        punches: { select: { id: true, type: true, serverAt: true, latitude: true, longitude: true, accuracyMeters: true } }
+      },
+      orderBy: { createdAt: "desc" }, take: 500
+    });
   }
   async approve(id:string,actorId:string) {
     const item=await this.prisma.overtimeApplication.findUnique({where:{id}});
@@ -88,12 +100,14 @@ export class OvertimeService {
     });
   }
   async getWatermarkedPhoto(overtimeId:string,punchId:string,actorId:string) {
-    const punch=await this.prisma.attendancePunch.findFirst({where:{id:punchId,overtimeId},include:{overtime:{include:{employee:true}}}});
+    const punch=await this.prisma.attendancePunch.findFirst({where:{id:punchId,overtimeId},include:{overtime:{include:{employee:{include:{department:true}}}}}});
     if(!punch) throw new NotFoundException("照片记录不存在");
     const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
     const admin=actor?.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
-    const owner=punch.employeeId===actorId,manager=punch.overtime.employee.managerId===actorId;
-    if(!owner&&!manager&&!admin) throw new ForbiddenException("无权查看此考勤照片");
+    const owner=punch.employeeId===actorId;
+    const manager=punch.overtime.employee.managerId===actorId;
+    const departmentManager=punch.overtime.employee.department.managerEmployeeId===actorId;
+    if(!owner&&!manager&&!departmentManager&&!admin) throw new ForbiddenException("无权查看此考勤照片");
     return this.photos.read(punch.watermarkedPhotoKey);
   }
 }

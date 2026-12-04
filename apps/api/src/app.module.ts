@@ -5,5 +5,6 @@ import { AuthModule } from "./auth/auth.module";
 import { OvertimeModule } from "./overtime/overtime.module";
 import { LeaveModule } from "./leave/leave.module";
 import { WorkflowModule } from "./workflow/workflow.module";
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, OvertimeModule, LeaveModule, WorkflowModule] })
+import { OrganizationModule } from "./organization/organization.module";
+@Module({imports:[ConfigModule.forRoot({isGlobal:true}),PrismaModule,AuthModule,OvertimeModule,LeaveModule,WorkflowModule,OrganizationModule]})
 export class AppModule {}

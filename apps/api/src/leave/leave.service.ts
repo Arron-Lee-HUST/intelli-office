@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { BusinessType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ApprovalEngineService } from "../workflow/approval-engine.service";
@@ -30,9 +30,16 @@ export class LeaveService {
     });
   }
   listMine(employeeId:string) { return this.prisma.leaveApplication.findMany({where:{employeeId},include:{allocations:true},orderBy:{createdAt:"desc"},take:100}); }
+  async listManaged(actorId:string,orgId:string) {
+    const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
+    if(!actor) throw new ForbiddenException();
+    const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
+    const where=admin?{employee:{is:{organizationId:orgId}}}:{employee:{is:{organizationId:orgId,managerId:actorId}}};
+    return this.prisma.leaveApplication.findMany({where,include:{employee:{include:{department:true}},allocations:true},orderBy:{createdAt:"desc"},take:500});
+  }
   balance(employeeId:string) {
-    return this.prisma.compTimeLot.aggregate({where:{employeeId,OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},_sum:{totalMinutes:true,reservedMinutes:true,consumedMinutes:true}}).then(result=>{
-      const totalMinutes=result._sum.totalMinutes||0,reservedMinutes=result._sum.reservedMinutes||0,consumedMinutes=result._sum.consumedMinutes||0;
+    return this.prisma.compTimeLot.aggregate({where:{employeeId,OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},_sum:{totalMinutes:true,reservedMinutes:true,consumedMinutes:true}}).then(r=>{
+      const totalMinutes=r._sum.totalMinutes||0,reservedMinutes=r._sum.reservedMinutes||0,consumedMinutes=r._sum.consumedMinutes||0;
       return {totalMinutes,reservedMinutes,consumedMinutes,availableMinutes:totalMinutes-reservedMinutes-consumedMinutes};
     });
   }

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { BusinessType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ApprovalEngineService } from "../workflow/approval-engine.service";
@@ -21,11 +21,24 @@ export class OvertimeService {
     });
   }
   listMine(employeeId:string) { return this.prisma.overtimeApplication.findMany({where:{employeeId},include:{punches:{select:{id:true,type:true,serverAt:true,latitude:true,longitude:true,accuracyMeters:true}}},orderBy:{createdAt:"desc"},take:100}); }
+  async listManaged(actorId:string,orgId:string) {
+    const actor=await this.prisma.employee.findUnique({where:{id:actorId},include:{roles:{include:{role:true}}}});
+    if(!actor) throw new ForbiddenException();
+    const admin=actor.roles.some(x=>["ADMIN","HR"].includes(x.role.name));
+    if(!admin) return this.prisma.overtimeApplication.findMany({where:{employee:{is:{organizationId:orgId,managerId:actorId}}},include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:300});
+    return this.prisma.overtimeApplication.findMany({where:{employee:{is:{organizationId:orgId}}},include:{employee:{include:{department:true}},punches:true},orderBy:{createdAt:"desc"},take:500});
+  }
   async approve(id:string,actorId:string) {
     const item=await this.prisma.overtimeApplication.findUnique({where:{id}});
     if(!item) throw new NotFoundException("加班申请不存在");
     if(item.status!=="PENDING") throw new BadRequestException("当前申请状态不能审批");
     return this.engine.actForBusiness(BusinessType.OVERTIME,id,undefined,actorId,"APPROVE","");
+  }
+  async reject(id:string,actorId:string,comment:string) {
+    const item=await this.prisma.overtimeApplication.findUnique({where:{id}});
+    if(!item) throw new NotFoundException("加班申请不存在");
+    if(item.status!=="PENDING") throw new BadRequestException("当前申请状态不能审批");
+    return this.engine.actForBusiness(BusinessType.OVERTIME,id,undefined,actorId,"REJECT",comment);
   }
   async withdraw(id:string,employeeId:string) {
     const item=await this.prisma.overtimeApplication.findUnique({where:{id}});
@@ -50,8 +63,7 @@ export class OvertimeService {
     if(type==="CHECK_OUT"&&now.getTime()<=checkIn!.serverAt.getTime()) throw new BadRequestException("签退时间必须晚于签到时间");
     const saved=await this.photos.save(file,{employeeId,overtimeId:id,type,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,serverAt:now});
     if(type==="CHECK_IN") return this.prisma.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});
-    const clippedStart=Math.max(checkIn!.serverAt.getTime(),item.startAt.getTime());
-    const clippedEnd=Math.min(now.getTime(),item.endAt.getTime());
+    const clippedStart=Math.max(checkIn!.serverAt.getTime(),item.startAt.getTime()),clippedEnd=Math.min(now.getTime(),item.endAt.getTime());
     const actualMinutes=Math.min(item.expectedMinutes,Math.max(0,Math.floor((clippedEnd-clippedStart)/60000)));
     return this.prisma.$transaction(async tx=>{
       const punch=await tx.attendancePunch.create({data:{overtimeId:id,employeeId,type,serverAt:now,latitude:geo.latitude,longitude:geo.longitude,accuracyMeters:geo.accuracyMeters,deviceInfo:geo.deviceInfo,...saved}});

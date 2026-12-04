@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from "@nestjs/common";
 import { Transform, Type } from "class-transformer";
-import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsEnum, IsNumber, IsOptional, IsString, MinLength } from "class-validator";
-import { EmployeeStatus } from "@prisma/client";
+import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsEnum, IsNumber, IsOptional, IsString, Matches, MinLength } from "class-validator";
+import { EmployeeStatus, OvertimeDayType } from "@prisma/client";
 import { CurrentEmployee } from "../common/current-employee.decorator";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { OrganizationService } from "./organization.service";
@@ -9,6 +9,7 @@ class CreateDepartmentDto { @IsString() @MinLength(2) name!:string; @IsOptional(
 class CreateEmployeeDto { @IsString() employeeNo!:string; @IsString() name!:string; @IsEmail() email!:string; @IsString() @MinLength(8) password!:string; @IsString() departmentId!:string; @IsOptional() @IsString() managerId?:string; @IsOptional() @IsString() phone?:string; }
 class StatusDto { @IsEnum(EmployeeStatus) status!:EmployeeStatus; }
 class CreateRoleDto { @IsString() @MinLength(2) name!:string; @IsOptional() @IsString() description?:string; }
+class WorkCalendarDayDto { @IsString() @Matches(/^\\d{4}-\\d{2}-\\d{2}$/) date!:string; @IsEnum(OvertimeDayType) dayType!:OvertimeDayType; @IsOptional() @IsString() note?:string; }
 class EmployeeRolesDto { @IsArray() @ArrayUnique() @IsString({each:true}) roleIds!:string[]; }
 class AttendancePolicyDto {
   @Type(()=>Number) @IsNumber() minAccuracyMeters!:number;
@@ -35,6 +36,9 @@ export class OrganizationController {
   @Post("roles") createRole(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:CreateRoleDto) { return this.service.createRole(actor,user.organizationId,body); }
   @Patch("employees/:id/roles") updateRoles(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Param("id") id:string,@Body() body:EmployeeRolesDto) { return this.service.updateEmployeeRoles(actor,user.organizationId,id,body.roleIds); }
   @Get("audit-logs") auditLogs(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string}) { return this.service.listAuditLogs(actor,user.organizationId); }
+  @Get("calendar") calendar(@CurrentEmployee() user:{organizationId:string}) { return this.service.listCalendarDays(user.organizationId); }
+  @Put("calendar") upsertCalendar(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:WorkCalendarDayDto) { return this.service.upsertCalendarDay(actor,user.organizationId,body); }
+  @Delete("calendar/:date") deleteCalendar(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Param("date") date:string) { return this.service.deleteCalendarDay(actor,user.organizationId,date); }
   @Get("overtime-policy") policy(@CurrentEmployee() user:{organizationId:string}) { return this.service.getAttendancePolicy(user.organizationId); }
   @Put("overtime-policy") updatePolicy(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:AttendancePolicyDto) { return this.service.updateAttendancePolicy(actor,user.organizationId,body as any); }
   @Post("departments") createDepartment(@CurrentEmployee("id") actor:string,@CurrentEmployee() user:{organizationId:string},@Body() body:CreateDepartmentDto) { return this.service.createDepartment(actor,user.organizationId,body); }

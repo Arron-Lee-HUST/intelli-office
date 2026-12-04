@@ -9,7 +9,7 @@ class CreateDepartmentDto { @IsString() @MinLength(2) name!:string; @IsOptional(
 class CreateEmployeeDto { @IsString() employeeNo!:string; @IsString() name!:string; @IsEmail() email!:string; @IsString() @MinLength(8) password!:string; @IsString() departmentId!:string; @IsOptional() @IsString() managerId?:string; @IsOptional() @IsString() phone?:string; }
 class StatusDto { @IsEnum(EmployeeStatus) status!:EmployeeStatus; }
 class CreateRoleDto { @IsString() @MinLength(2) name!:string; @IsOptional() @IsString() description?:string; }
-class WorkCalendarDayDto { @IsString() @Matches(/^\\d{4}-\\d{2}-\\d{2}$/) date!:string; @IsEnum(OvertimeDayType) dayType!:OvertimeDayType; @IsOptional() @IsString() note?:string; }
+class WorkCalendarDayDto { @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date!:string; @IsEnum(OvertimeDayType) dayType!:OvertimeDayType; @IsOptional() @IsString() note?:string; }
 class EmployeeRolesDto { @IsArray() @ArrayUnique() @IsString({each:true}) roleIds!:string[]; }
 class AttendancePolicyDto {
   @Type(()=>Number) @IsNumber() minAccuracyMeters!:number;

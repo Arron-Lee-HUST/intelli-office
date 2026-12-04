@@ -10,8 +10,12 @@
 | POST | /overtime/:id/withdraw | 撤回加班申请 |
 | POST | /overtime/:id/punch-in / punch-out | 原图上传、GPS 定位与服务端水印 |
 | GET | /overtime/:id/punches/:punchId/photo | 鉴权查看水印照片 |
+| POST | /leave/preview | 按组织工作日历/时段计算请假预估分钟与年度拆分 |
 | POST/GET | /leave, /leave/mine, /leave | 请假/调休创建、本人及管理范围查询 |
-| GET | /leave/balance, /leave/ledger | 本人可用调休余额与流水 |
+| GET | /leave/balance, /leave/ledger | 本人可用调休、年假余额与调休流水 |
+| GET | /leave/annual-balance?year=YYYY | 本人指定年度年假余额 |
+| GET | /leave/annual-balances?year=YYYY | HR 查看全员年度年假额度 |
+| PUT | /leave/annual-balances/:employeeId | HR 调整员工年度年假总分钟数并记流水 |
 | GET | /leave/ledger/managed | HR/主管管理范围内额度流水 |
 | POST | /leave/:id/decide / withdraw | 审批、撤回和额度释放 |
 | GET/POST | /workflows | 流程定义列表和新版本草稿 |
@@ -26,6 +30,10 @@
 | PATCH | /organization/employees/:id/roles | HR/管理员配置员工角色 |
 | GET | /organization/audit-logs | HR/管理员查看当前组织审计日志 |
 | GET/PUT | /organization/overtime-policy | 查看/更新组织考勤规则（HR/管理员可更新） |
+| GET/PUT | /organization/leave-policy | 查看/更新每日上午/下午请假工作时段（HR/管理员可更新） |
+| GET | /notifications, /notifications/unread-count | 消息列表和未读数 |
+| PATCH/POST | /notifications/:id/read, /notifications/read-all | 单条或全部标记已读 |
+| GET/POST | /notifications/wechat/config, /wechat/bind, /wechat/subscription | 查询微信订阅配置、绑定微信和登记一次性授权 |
 | GET | /organization/calendar | 查询当前组织工作日历 |
 | PUT | /organization/calendar | HR/管理员添加或更新特殊日期类别 |
 | DELETE | /organization/calendar/:date | HR/管理员删除某天日历设置 |
@@ -49,4 +57,4 @@ HR 可维护定位精度阈值、圆形办公围栏、提前签到分钟、固�
 
 围栏坐标使用与移动端定位相同的 GCJ-02 坐标系。倍率只影响调休入账分钟，不等同于工资/法定加班费核算。
 
-员工管理、团队查询和照片查看根据组织、角色、直属主管及部门负责人范围限制。完整菜单级 RBAC、消息推送和生产对象存储仍需补充后再全面上线。
+员工管理、团队查询和照片查看根据组织、角色、直属主管及部门负责人范围限制。完整菜单级 RBAC、通知自动提醒/超时升级和生产对象存储仍需补充后再全面上线。

@@ -5,7 +5,6 @@ import { ApprovalEngineService } from "../workflow/approval-engine.service";
 import { organizationLocalDateKey } from "../overtime/calendar";
 import { calculateLeaveMinutes, DEFAULT_LEAVE_SCHEDULE } from "./calculation";
 
-const MINUTE_MS = 60000;
 function validYear(value: number): boolean {
   return Number.isInteger(value) && value >= 2000 && value <= 2200;
 }
@@ -64,6 +63,8 @@ export class LeaveService {
     }
 
     return this.prisma.$transaction(async tx => {
+      // Serialize submissions by employee so concurrent overlapping requests cannot both pass the overlap query.
+      await tx.$queryRawUnsafe('SELECT "id" FROM "Employee" WHERE "id" = $1 FOR UPDATE', employeeId);
       const overlap = await tx.leaveApplication.findFirst({
         where: { employeeId, status: { in: ["PENDING", "APPROVED"] }, startAt: { lt: endAt }, endAt: { gt: startAt } },
         select: { id: true }
@@ -183,23 +184,26 @@ export class LeaveService {
     };
   }
 
-  async annualBalances(actorId: string, orgId: string, year: number) {
+  async annualBalances(actorId: string, orgId: string, year?: number) {
     await this.assertHr(actorId, orgId);
-    if (!validYear(year)) throw new BadRequestException("年份必须在 2000 至 2200 之间");
+    const organization = await this.prisma.organization.findUnique({ where: { id: orgId }, select: { timeZone: true } });
+    if (!organization) throw new NotFoundException("所属组织不存在");
+    const targetYear = year ?? Number(organizationLocalDateKey(new Date(), organization.timeZone).slice(0, 4));
+    if (!validYear(targetYear)) throw new BadRequestException("年份必须在 2000 至 2200 之间");
     const employees = await this.prisma.employee.findMany({
       where: { organizationId: orgId, status: "ACTIVE" },
       select: { id: true, name: true, employeeNo: true, department: { select: { name: true } } },
       orderBy: { employeeNo: "asc" }
     });
     if (!employees.length) return [];
-    const balances = await this.prisma.annualLeaveBalance.findMany({ where: { employeeId: { in: employees.map(item => item.id) }, year } });
+    const balances = await this.prisma.annualLeaveBalance.findMany({ where: { employeeId: { in: employees.map(item => item.id) }, year: targetYear } });
     const byEmployee = new Map(balances.map(item => [item.employeeId, item]));
     return employees.map(employee => {
       const item = byEmployee.get(employee.id);
       const totalMinutes = item?.totalMinutes || 0;
       const reservedMinutes = item?.reservedMinutes || 0;
       const consumedMinutes = item?.consumedMinutes || 0;
-      return { employee, year, totalMinutes, reservedMinutes, consumedMinutes, availableMinutes: totalMinutes - reservedMinutes - consumedMinutes };
+      return { employee, year: targetYear, totalMinutes, reservedMinutes, consumedMinutes, availableMinutes: totalMinutes - reservedMinutes - consumedMinutes };
     });
   }
 

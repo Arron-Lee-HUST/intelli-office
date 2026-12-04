@@ -18,7 +18,7 @@ export class LeaveController {
   @Get("mine") mine(@CurrentEmployee("id") id:string) { return this.service.listMine(id); }
   @Get("balance") balance(@CurrentEmployee("id") id:string) { return this.service.balance(id); }
   @Get("annual-balance") annualBalance(@CurrentEmployee("id") id:string,@Query("year") year?:string) { return this.service.annualBalance(id,year?Number(year):undefined); }
-  @Get("annual-balances") annualBalances(@CurrentEmployee() user:{id:string;organizationId:string},@Query("year") year?:string) { return this.service.annualBalances(user.id,user.organizationId,year?Number(year):new Date().getFullYear()); }
+  @Get("annual-balances") annualBalances(@CurrentEmployee() user:{id:string;organizationId:string},@Query("year") year?:string) { return this.service.annualBalances(user.id,user.organizationId,year?Number(year):undefined); }
   @Put("annual-balances/:employeeId") setAnnualBalance(@CurrentEmployee() user:{id:string;organizationId:string},@Param("employeeId") employeeId:string,@Body() body:AnnualBalanceDto) { return this.service.setAnnualBalance(user.id,user.organizationId,employeeId,body); }
   @Get("ledger") ledger(@CurrentEmployee("id") id:string) { return this.service.ledger(id); }
   @Get("ledger/managed") managedLedger(@CurrentEmployee() user:{id:string;organizationId:string}) { return this.service.managedLedger(user.id,user.organizationId); }
